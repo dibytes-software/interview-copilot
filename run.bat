@@ -3,6 +3,12 @@ setlocal
 cd /d "%~dp0"
 title Interview Copilot
 
+rem --- "run.bat stop": quit the copy running in the background --------------
+if /i "%~1"=="stop" (
+  if exist ".venv\Scripts\python.exe" (".venv\Scripts\python.exe" -m app.server --stop) else (echo Interview Copilot isn't set up yet.)
+  exit /b
+)
+
 rem --- find Python -----------------------------------------------------------
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
@@ -21,17 +27,19 @@ if not exist ".venv\Scripts\python.exe" (
   echo Setting up for the first time. This takes a minute or two...
   %PY% -m venv .venv || goto :fail
 )
-if not exist ".venv\installed.flag" (
+rem installed.flag is a copy of the requirements last installed, so an update installs what it adds
+fc /b requirements.txt ".venv\installed.flag" >nul 2>nul || (
+  echo Installing what this version needs. This takes a minute or two, please keep this window open...
   ".venv\Scripts\python.exe" -m pip install --upgrade pip -q
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt -q || goto :fail
-  echo ok> ".venv\installed.flag"
+  copy /y requirements.txt ".venv\installed.flag" >nul
 )
 
 if not exist ".env" copy ".env.example" ".env" >nul
 
-rem --- start the app (your browser opens automatically) ----------------------
-".venv\Scripts\python.exe" -m app.server
-pause
+rem --- start the app in the background (your browser opens automatically) ----
+rem It keeps running after this window closes. Quit it in the app's Settings, or with: run.bat stop
+".venv\Scripts\python.exe" -m app.server --background || (pause & exit /b 1)
 exit /b 0
 
 :fail

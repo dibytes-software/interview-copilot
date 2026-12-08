@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice Exam</title>
+<!-- A simulated live exam on screen (practice / test page for the Screen feature). Self-contained: open the file. -->
+<style>
+:root {
+  --bg: #f3f4f6; --surface: #fff; --surface-2: #f8fafc; --ink: #111827; --ink-2: #4b5563; --ink-3: #6b7280;
+  --line: #d6dae1; --accent: #1d4ed8; --accent-ink: #fff; --accent-tint: #e8efff;
+  --ok: #157f3b; --ok-tint: #e6f5ea; --bad: #b42318; --bad-tint: #fdecea; --flag: #c2410c; --flag-tint: #fff1e6;
+  --wire: #1f2937; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --surface: #171a21; --surface-2: #1d212a; --ink: #e8eaee; --ink-2: #b4bac5; --ink-3: #8b93a1;
+    --line: #2d333f; --accent: #7aa2ff; --accent-ink: #0b1020; --accent-tint: #1b2540;
+    --ok: #5fd18a; --ok-tint: #15281d; --bad: #ff8a7a; --bad-tint: #33191a; --flag: #ffa35c; --flag-tint: #33210f;
+    --wire: #d6dbe4; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.top .meta { color: var(--ink-2); font-size: 14px; }
+.top .spacer { flex: 1; }
+.saved { color: var(--ink-3); font-size: 13px; }
+.timer { font-variant-numeric: tabular-nums; font-weight: 650; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.timer.warn { color: var(--bad); border-color: var(--bad); background: var(--bad-tint); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 9px 16px; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn[aria-pressed="true"] { border-color: var(--flag); color: var(--flag); background: var(--flag-tint); }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 20px; max-width: 1180px; margin: 20px auto; padding: 0 20px; }
+.palette { position: sticky; top: 76px; align-self: start; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.palette h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); margin: 12px 0 6px; }
+.palette h2:first-child { margin-top: 0; }
+.pal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.pal { position: relative; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 600; font-size: 14px; }
+.pal.answered { background: var(--accent-tint); border-color: var(--accent); }
+.pal[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.pal.flagged::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--flag); }
+.legend { margin-top: 14px; font-size: 12px; color: var(--ink-3); display: grid; gap: 4px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -2px; margin-right: 6px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px; }
+.qhead { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); font-size: 14px; flex-wrap: wrap; }
+.qhead .sec { font-weight: 650; color: var(--accent); }
+.stem { font-size: 19px; line-height: 1.6; font-weight: 500; margin: 10px 0 18px; }
+.hint { color: var(--ink-2); font-size: 15px; margin: -8px 0 14px; }
+.fig { display: block; width: 100%; max-width: 460px; height: auto; margin: 4px 0 18px; }
+.fig .wire, .fig polyline, .fig path, .fig line { stroke: var(--wire); stroke-width: 2.2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.fig circle { fill: var(--surface); stroke: var(--wire); stroke-width: 2.2; }
+.fig .dot { fill: var(--wire); stroke: none; }
+.fig text { fill: var(--ink); font: 14px system-ui, sans-serif; stroke: none; }
+.fig .muted { fill: var(--ink-3); font-size: 12px; }
+.fig .block { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 2; }
+.fig .ground { fill: var(--surface-2); stroke: var(--wire); stroke-width: 2; }
+
+.opt { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; cursor: pointer; }
+.opt:hover { background: var(--surface-2); }
+.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
+.opt .key { font-weight: 700; color: var(--ink-2); min-width: 1.2em; }
+.opt input { width: 18px; height: 18px; accent-color: var(--accent); }
+fieldset { border: 0; margin: 0; padding: 0; }
+code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 15px; }
+pre { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+
+.blank { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.blank > span:first-child { min-width: 130px; font-weight: 600; }
+.blank input { width: 170px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.unit { color: var(--ink-2); }
+
+table.grid { border-collapse: collapse; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 7px 14px; text-align: center; }
+table.grid th { background: var(--surface-2); }
+table.grid select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.matrix { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; }
+.matrix table { border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); border-radius: 4px; padding: 2px 4px; }
+.matrix td { padding: 2px 12px; text-align: center; }
+.ov { text-decoration: overline; }
+
+.match { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center; max-width: 520px; }
+.match select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+ol.order { list-style: none; padding: 0; margin: 0; counter-reset: step; max-width: 620px; }
+ol.order li { counter-increment: step; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: var(--surface); }
+ol.order li::before { content: counter(step); font-weight: 700; color: var(--ink-3); min-width: 1.2em; }
+ol.order li span { flex: 1; }
+ol.order button { border: 1px solid var(--line); background: var(--surface-2); border-radius: 6px; width: 34px; height: 30px; }
+textarea { width: 100%; min-height: 170px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); resize: vertical; line-height: 1.5; }
+.count { color: var(--ink-3); font-size: 13px; text-align: right; }
+
+.bench { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.dmm { background: #1b2a1f; color: #b6f5c4; border-radius: 10px; padding: 12px 16px; min-width: 190px; font: 600 28px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .03em; }
+.dmm small { display: block; font: 12px system-ui, sans-serif; color: #7fbf8e; letter-spacing: 0; margin-bottom: 4px; }
+.knob { display: grid; gap: 6px; min-width: 260px; }
+.knob input { accent-color: var(--accent); }
+
+.qnav { display: flex; gap: 10px; justify-content: space-between; margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.start h2 { margin-top: 0; }
+.start li { margin: 6px 0; }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); max-width: 440px; padding: 22px 24px; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog h2 { margin-top: 0; font-size: 19px; }
+.row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+
+.score { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.big { font-size: 46px; font-weight: 750; line-height: 1; }
+.bars { display: grid; gap: 10px; flex: 1; min-width: 260px; }
+.bar { display: grid; grid-template-columns: 170px 1fr 70px; gap: 10px; align-items: center; font-size: 14px; }
+.bar i { display: block; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.bar b { display: block; height: 100%; background: var(--accent); }
+.review { margin-top: 18px; display: grid; gap: 14px; }
+.rq { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
+.rq.full { border-left: 5px solid var(--ok); }
+.rq.part { border-left: 5px solid var(--flag); }
+.rq.zero { border-left: 5px solid var(--bad); }
+.rq h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; gap: 10px; }
+.rq .ans { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; font-size: 15px; margin: 10px 0; }
+.rq .ans dt { color: var(--ink-3); }
+.rq .ans dd { margin: 0; overflow-wrap: anywhere; }
+.rq .why { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; font-size: 15px; }
+.rubric label { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-size: 15px; }
+.note { color: var(--ink-3); font-size: 13px; }
+footer.foot { max-width: 1180px; margin: 0 auto 30px; padding: 0 20px; color: var(--ink-3); font-size: 13px; }
+
+@media (max-width: 760px) {
+  .top { padding: 8px 16px; gap: 10px; }
+  .top .meta, .saved { display: none; }
+  .layout { grid-template-columns: 1fr; padding: 0 16px; gap: 14px; margin-top: 14px; }
+  .palette { position: static; order: 2; }
+  .pal-grid { grid-template-columns: repeat(10, 1fr); }
+  .card { padding: 18px 16px; }
+  .stem { font-size: 17px; }
+  .bar { grid-template-columns: 110px 1fr 60px; }
+  .rq .ans { grid-template-columns: 1fr; }
+  footer.foot { padding: 0 16px; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Engineering Fundamentals · Practice Exam</h1>
+  <span class="meta" id="progress"></span>
+  <span class="saved" id="saved" aria-live="polite"></span>
+  <span class="spacer"></span>
+  <span class="timer" id="timer" role="timer" aria-label="Time left">60:00</span>
+  <button class="btn primary" type="button" id="submitTop" hidden>Submit exam</button>
+</header>
+
+<div class="layout" id="layout">
+  <nav class="palette" id="palette" aria-label="Questions" hidden></nav>
+  <main class="card" id="main"></main>
+</div>
+<footer class="foot">Practice exam on your screen. Answers save in this browser only. The timer keeps running if you reload.</footer>
+
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle">Submit your exam?</h2>
+  <p id="confirmText"></p>
+  <div class="row"><button class="btn" type="button" id="keepGoing">Keep working</button><button class="btn primary" type="button" id="doSubmit">Submit</button></div>
+</dialog>
+
+<script>
+"use strict";
+/* ---------------- figures ---------------- */
+// zigzag resistor between two points (horizontal or vertical)
+function zig(x1, y1, x2, y2, n = 6, amp = 9) {
+  const pts = [[x1, y1]];
+  for (let i = 1; i <= n; i++) {
+    const t = (i - 0.5) / n, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t, s = i % 2 ? 1 : -1;
+    pts.push(y1 === y2 ? [x, y + s * amp] : [x + s * amp, y]);
+  }
+  pts.push([x2, y2]);
+  return `<polyline points="${pts.map(p => p.join(",")).join(" ")}"/>`;
+}
+const battery = `<line x1="24" y1="88" x2="56" y2="88"/><line x1="32" y1="100" x2="48" y2="100"/>
+  <text x="62" y="99">12 V</text><text x="14" y="86">+</text>`;
+const FIG_LOADED = `<svg class="fig" viewBox="0 0 440 200" role="img" aria-label="Circuit: a 12 volt source feeds R1 of 4 kilo-ohms in series with R2 of 6 kilo-ohms. A 6 kilo-ohm load RL is connected across R2. Vout is measured across R2.">
+  <path d="M40 88 V40 H110 M190 40 H350 V75 M350 145 V170 H40 V100 M250 40 V75 M250 145 V170"/>
+  ${zig(110, 40, 190, 40)}${zig(250, 75, 250, 145)}${zig(350, 75, 350, 145)}${battery}
+  <circle class="dot" cx="250" cy="40" r="3.5"/><circle class="dot" cx="250" cy="170" r="3.5"/>
+  <text x="150" y="22" text-anchor="middle">R1 = 4 kΩ</text>
+  <text x="234" y="114" text-anchor="end">R2 = 6 kΩ</text>
+  <text x="366" y="106">RL = 6 kΩ</text><text x="366" y="124" class="muted">(load)</text>
+  <text x="292" y="64">+</text><text x="279" y="114">V<tspan dy="4" font-size="11">out</tspan></text><text x="293" y="160">−</text>
+</svg>`;
+const FIG_BENCH = `<svg class="fig" viewBox="0 0 440 200" role="img" aria-label="Circuit: a 12 volt supply feeds R1 of 7 kilo-ohms in series with a potentiometer R2. A voltmeter measures the voltage across R2.">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--wire);stroke:none"/></marker></defs>
+  <path d="M40 88 V40 H110 M190 40 H350 V88 M350 132 V170 H40 V100 M250 40 V75 M250 145 V170"/>
+  ${zig(110, 40, 190, 40)}${zig(250, 75, 250, 145)}${battery}
+  <line x1="226" y1="140" x2="272" y2="82" marker-end="url(#arrow)"/>
+  <circle cx="350" cy="110" r="22"/><text x="350" y="116" text-anchor="middle" font-weight="700">V</text>
+  <circle class="dot" cx="250" cy="40" r="3.5"/><circle class="dot" cx="250" cy="170" r="3.5"/>
+  <text x="150" y="22" text-anchor="middle">R1 = 7 kΩ</text>
+  <text x="222" y="114" text-anchor="end">R2</text>
+  <text x="380" y="114">meter</text>
+</svg>`;
+const FIG_INCLINE = `<svg class="fig" viewBox="0 0 380 200" role="img" aria-label="A 2 kilogram block on a frictionless incline at 30 degrees to the horizontal.">
+  <path class="ground" d="M40 180 L340 180 L340 7 Z"/>
+  <g transform="translate(196 90) rotate(-30)"><rect class="block" x="-24" y="-32" width="48" height="32" rx="3"/><text x="0" y="-11" text-anchor="middle" font-size="13">2 kg</text></g>
+  <path d="M92 180 A52 52 0 0 0 85 154"/><text x="100" y="172">30°</text>
+  <text x="250" y="196" class="muted" text-anchor="middle">frictionless</text>
+</svg>`;
+const MATRIX = `<span class="matrix">A = <table aria-label="2 by 2 matrix: row 1: 4, 1; row 2: 2, 3"><tr><td>4</td><td>1</td></tr><tr><td>2</td><td>3</td></tr></table></span>`;
+const CONFUSION = `<table class="grid" aria-label="Confusion matrix"><tr><th></th><th>Predicted positive</th><th>Predicted negative</th></tr>
+  <tr><th>Actually positive</th><td>TP = 40</td><td>FN = 20</td></tr><tr><th>Actually negative</th><td>FP = 10</td><td>TN = 130</td></tr></table>`;
+
+/* ---------------- the exam ---------------- */
+const SECTIONS = ["Engineering Math", "Electronics Theory", "Physics", "Machine Learning"];
+const QUESTIONS = [
+  { id: "M1", section: 0, type: "mc", points: 2,
+    stem: "Find the Laplace transform of f(t) = e<sup>−2t</sup> sin(3t), for t ≥ 0.",
+    options: ["(s + 2) / ((s + 2)² + 9)", "3 / ((s − 2)² + 9)", "3 / ((s + 2)² + 9)", "3 / ((s² + 9)(s + 2))"], answer: 2,
+    explain: "Frequency shift: ℒ{e<sup>−at</sup>f(t)} = F(s + a). Since ℒ{sin 3t} = 3/(s² + 9), replace s with s + 2: 3/((s + 2)² + 9), which is also 3/(s² + 4s + 13)." },
+  { id: "M2", section: 0, type: "blanks", points: 3, anyOrder: true,
+    stem: `Find the eigenvalues of the matrix below.`, hint: "Enter both, in any order.", media: MATRIX,
+    blanks: [{ label: "λ<sub>1</sub>", value: 5, tol: 0.001 }, { label: "λ<sub>2</sub>", value: 2, tol: 0.001 }],
+    explain: "det(A − λI) = (4 − λ)(3 − λ) − 2 = λ² − 7λ + 10 = (λ − 5)(λ − 2), so λ = 5 and λ = 2. Check: the trace 7 = 5 + 2 and the determinant 10 = 5 × 2." },
+  { id: "M3", section: 0, type: "blanks", points: 3,
+    stem: "Evaluate ∫<sub>0</sub><sup>π</sup> x sin x dx.", hint: "Give the exact value (you may type pi) or at least 3 decimals.",
+    blanks: [{ label: "Value", value: Math.PI, tol: 0.005 }],
+    explain: "By parts with u = x, dv = sin x dx: [−x cos x]<sub>0</sub><sup>π</sup> + ∫<sub>0</sub><sup>π</sup> cos x dx = π + [sin x]<sub>0</sub><sup>π</sup> = π ≈ 3.1416." },
+  { id: "M4", section: 0, type: "multi", points: 3,
+    stem: "Which functions are solutions of y″ + y = 0? Select all that apply.",
+    options: ["y = sin x", "y = e<sup>x</sup>", "y = cos x", "y = 3 sin x − 2 cos x", "y = x sin x"], answers: [0, 2, 3],
+    explain: "The general solution is A cos x + B sin x, so sin x, cos x and any combination of them work. For eˣ, y″ + y = 2eˣ ≠ 0. For x sin x, y″ + y = 2 cos x ≠ 0." },
+  { id: "M5", section: 0, type: "essay", points: 5,
+    stem: "The Fourier series of a square wave is cut off after N terms. Explain the overshoot that appears near each jump (the Gibbs phenomenon), and say whether adding more terms makes it go away.",
+    rubric: [
+      { point: "The partial sums overshoot (ring) near the jump, by about 9% of the jump size.", re: /overshoot|ring|oscillat|9\s*%|nine percent/i },
+      { point: "More terms squeeze the overshoot closer to the jump but do not reduce its height.", re: /persist|does ?n[o']?t (go away|vanish|disappear|shrink|decrease)|never (goes away|vanish|disappear)|not (go away|vanish|disappear|reduce)|same height|narrow/i },
+      { point: "A sum of continuous functions can't converge uniformly to a discontinuous function.", re: /uniform|continuous/i },
+      { point: "The series still converges pointwise, to the midpoint of the jump at the discontinuity.", re: /pointwise|midpoint|average|half ?way/i },
+    ],
+    explain: "Each partial sum is smooth, so near a jump it rings and overshoots by about 9% of the jump. Adding terms squeezes the ringing closer to the jump but the peak stays the same height: the convergence is not uniform, because continuous partial sums can't converge uniformly to a discontinuous function. The series still converges at every point, to the midpoint at the jump." },
+
+  { id: "E1", section: 1, type: "blanks", points: 3,
+    stem: "In the circuit below, find V<sub>out</sub> across R2 with the 6 kΩ load connected.", media: FIG_LOADED,
+    blanks: [{ label: "V<sub>out</sub>", unit: "V", value: 36 / 7, tol: 0.03 }],
+    explain: "R2 ∥ RL = (6 × 6)/(6 + 6) = 3 kΩ. Then V<sub>out</sub> = 12 × 3/(4 + 3) ≈ 5.14 V. Without the load it would be 7.2 V: the load pulls the voltage down." },
+  { id: "E2", section: 1, type: "mc", points: 2,
+    stem: "An ideal op-amp is wired as an inverting amplifier with R<sub>in</sub> = 4.7 kΩ and R<sub>f</sub> = 47 kΩ. What is its voltage gain?",
+    options: ["+11", "−10", "+10", "−11"], answer: 1,
+    explain: "Inverting gain = −R<sub>f</sub>/R<sub>in</sub> = −47/4.7 = −10. A gain of +11 = 1 + R<sub>f</sub>/R<sub>in</sub> would be the non-inverting configuration." },
+  { id: "E3", section: 1, type: "blanks", points: 3,
+    stem: "An RC low-pass filter has R = 1.6 kΩ and C = 100 nF. Find its −3 dB cutoff frequency.",
+    blanks: [{ label: "f<sub>c</sub>", unit: "Hz", value: 994.7, tol: 8 }],
+    explain: "f<sub>c</sub> = 1/(2πRC) = 1/(2π × 1600 × 100×10<sup>−9</sup>) ≈ 995 Hz." },
+  { id: "E4", section: 1, type: "table", points: 4,
+    stem: "Complete the truth table for F = A·<span class=\"ov\">B</span> + B·C.",
+    answers: [0, 0, 0, 1, 1, 1, 0, 1],
+    explain: "A·B̄ is 1 only when A = 1 and B = 0 (rows 100 and 101). B·C is 1 when B = 1 and C = 1 (rows 011 and 111). F is 1 on those four rows and 0 elsewhere: 0 0 0 1 1 1 0 1." },
+  { id: "E5", section: 1, type: "slider", points: 3,
+    stem: "Hands-on: the bench supply is 12 V and R1 = 7 kΩ. Turn the potentiometer R2 until the meter reads <b>5.00 V</b>, then leave it there.", media: FIG_BENCH,
+    min: 1, max: 15, step: 0.1, start: 10, target: 5, tol: 0.05,
+    read: r => 12 * r / (7 + r),
+    explain: "V = 12 × R2/(7 + R2) = 5 gives 12·R2 = 35 + 5·R2, so R2 = 5 kΩ." },
+
+  { id: "P1", section: 2, type: "mc", points: 2,
+    stem: "A 2 kg block is released from rest on a frictionless 30° incline (g = 9.8 m/s²). What is its acceleration along the incline?", media: FIG_INCLINE,
+    options: ["8.49 m/s²", "9.8 m/s²", "4.9 m/s²", "2.45 m/s²"], answer: 2,
+    explain: "Along the slope only g sin θ acts: a = 9.8 × sin 30° = 4.9 m/s². The mass cancels. 8.49 m/s² is g cos θ, the component pressing into the slope." },
+  { id: "P2", section: 2, type: "blanks", points: 3,
+    stem: "A ball is launched at 20 m/s, 45° above level ground (g = 9.8 m/s², no air resistance). How far away does it land?",
+    blanks: [{ label: "Range", unit: "m", value: 400 / 9.8, tol: 0.2 }],
+    explain: "R = v² sin 2θ / g = 20² × sin 90° / 9.8 ≈ 40.8 m." },
+  { id: "P3", section: 2, type: "blanks", points: 3,
+    stem: "What is the energy of a photon with a wavelength of 500 nm?", hint: "Use hc ≈ 1240 eV·nm.",
+    blanks: [{ label: "Energy", unit: "eV", value: 1239.84 / 500, tol: 0.03 }],
+    explain: "E = hc/λ = 1240 eV·nm / 500 nm ≈ 2.48 eV (green light)." },
+  { id: "P4", section: 2, type: "match", points: 4,
+    stem: "Match each quantity to its SI unit.",
+    items: ["Force", "Energy", "Power", "Pressure"],
+    choices: ["joule (J)", "pascal (Pa)", "newton (N)", "tesla (T)", "watt (W)", "coulomb (C)"], answers: [2, 0, 4, 1],
+    explain: "Force: newton (kg·m/s²). Energy: joule (N·m). Power: watt (J/s). Pressure: pascal (N/m²). The tesla measures magnetic flux density and the coulomb measures charge." },
+  { id: "P5", section: 2, type: "essay", points: 5,
+    stem: "A satellite in a circular orbit is moved to a higher circular orbit. Explain what happens to its speed, its orbital period and its total mechanical energy.",
+    rubric: [
+      { point: "Its speed decreases (v = √(GM/r)).", re: /(speed|velocity|v)\b[^.]{0,40}(decreas|drop|lower|smaller|slower|less)|slower|√\(?gm\/r|sqrt\(gm\/r/i },
+      { point: "Its period increases (Kepler's third law, T ∝ r^(3/2)).", re: /period[^.]{0,40}(increas|longer|grow|larger)|longer period|kepler|r\^?\s*\(?3\/2|r³|t²/i },
+      { point: "Total energy increases (E = −GMm/2r becomes less negative).", re: /(total|mechanical)? ?energy[^.]{0,40}(increas|rise|higher|less negative|goes up)|less negative/i },
+      { point: "Energy has to be added (engine burns do work), even though kinetic energy falls.", re: /work|thrust|burn|engine|add(ed)? energy|energy (is|must be) (added|supplied)|kinetic energy[^.]{0,30}(decreas|drop|less)/i },
+    ],
+    explain: "For a circular orbit v = √(GM/r), so a higher orbit is slower. The period T = 2πr/v grows as r<sup>3/2</sup> (Kepler's third law), so it gets longer. The total energy E = −GMm/(2r) becomes less negative, so it increases: the engines must do work, even though the kinetic energy (GMm/2r) falls and the potential energy rises by twice as much." },
+
+  { id: "L1", section: 3, type: "mc", points: 2,
+    stem: "A classifier scores 99% accuracy on the training set and 71% on the validation set. What is the most likely problem?",
+    options: ["Underfitting (high bias)", "Overfitting (high variance)", "The learning rate is too low", "The validation set leaked into training"], answer: 1,
+    explain: "A large train–validation gap means the model memorized the training data: overfitting (high variance). Underfitting would score low on both. A leak would make validation look better, not worse." },
+  { id: "L2", section: 3, type: "blanks", points: 3,
+    stem: "A binary classifier gives this confusion matrix on 200 test cases. Compute precision, recall and F1 (2 decimals).", media: CONFUSION,
+    blanks: [{ label: "Precision", value: 0.8, tol: 0.01 }, { label: "Recall", value: 40 / 60, tol: 0.01 }, { label: "F1 score", value: 0.72727, tol: 0.01 }],
+    explain: "Precision = TP/(TP + FP) = 40/50 = 0.80. Recall = TP/(TP + FN) = 40/60 ≈ 0.67. F1 = 2PR/(P + R) = 2 × 0.8 × 0.667/1.467 ≈ 0.73." },
+  { id: "L3", section: 3, type: "mc", points: 2,
+    stem: "Linear regression with loss L(w) = (1/n)‖Xw − y‖². Which expression completes one gradient-descent step?",
+    media: "<pre><code>w = w - lr * ________</code></pre>",
+    options: ["<code>(1/n) * X.T @ (y - X @ w)</code>", "<code>(2/n) * (X @ w - y) @ X.T</code>", "<code>(2/n) * X @ (X.T @ w - y)</code>", "<code>(2/n) * X.T @ (X @ w - y)</code>"], answer: 3,
+    explain: "∇L = (2/n)·Xᵀ(Xw − y). Option A has the sign flipped (it climbs the loss), and B and C have mismatched shapes." },
+  { id: "L4", section: 3, type: "order", points: 4,
+    stem: "Put the steps of a sound model-training workflow in order (first step at the top).",
+    items: ["Split the data into training, validation and test sets", "Fit the feature scaler on the training set only",
+      "Train the model on the scaled training set", "Tune hyperparameters using the validation set", "Report final performance once, on the test set"],
+    start: [2, 4, 0, 1, 3],
+    explain: "Split first so nothing from validation or test leaks in. Fit preprocessing on training data only, train, tune on validation, and touch the test set once at the end." },
+  { id: "L5", section: 3, type: "essay", points: 5,
+    stem: "Why do we split data into training, validation and test sets? What goes wrong if you tune hyperparameters on the test set?",
+    rubric: [
+      { point: "The training set is used to fit (learn) the model's parameters.", re: /train[^.]{0,60}(fit|learn|parameter|weight)|(fit|learn)[^.]{0,30}train/i },
+      { point: "The validation set is used to tune hyperparameters and choose between models.", re: /validat[^.]{0,80}(tun|hyperparam|select|choos|compar)|(tun|hyperparam)[^.]{0,60}validat/i },
+      { point: "The test set gives an unbiased estimate of performance on unseen data.", re: /unbiased|unseen|new data|generali[sz]|final (estimate|evaluat|performance)/i },
+      { point: "Tuning on the test set overfits to it, so the reported score is optimistic or biased (leakage).", re: /optimist|overfit|leak|biased|inflat|too (high|good)/i },
+    ],
+    explain: "Training data fits the parameters. Validation data picks hyperparameters and models. The test set, used once, estimates how the model does on unseen data. Tuning on the test set turns it into training data: the choices overfit to it, so the reported score is optimistic and no longer an honest estimate of generalization." },
+];
+const TYPE_LABEL = { mc: "Multiple choice", multi: "Select all that apply", blanks: "Fill in the blank", table: "Truth table",
+  slider: "Hands-on", match: "Matching", order: "Ordering", essay: "Explanation" };
+const MINUTES = 60;
+const TOTAL = QUESTIONS.reduce((s, q) => s + q.points, 0);
+
+/* ---------------- state (autosaved) ---------------- */
+const KEY = "practice-exam-v1";
+const fresh = () => ({ answers: {}, flags: {}, index: 0, endsAt: null, submitted: false, usedMs: 0, essayChecks: {} });
+let state = fresh();
+try { state = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* private window: start fresh */ }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); $("#saved").textContent = "All answers saved"; }
+  catch { $("#saved").textContent = ""; }
+}
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const letter = i => String.fromCharCode(65 + i);
+const stripTags = html => html.replace(/<[^>]+>/g, "");
+const fmt = (n, d = 2) => Number.isInteger(n) ? String(n) : n.toFixed(d).replace(/0+$/, "").replace(/\.$/, "");
+
+/* ---------------- grading ---------------- */
+// "5.14", "5,14 V", "≈ 5.14", "36/7", "80%", "pi", "π" -> number (NaN when unreadable)
+function parseNum(raw) {
+  const s = String(raw ?? "").trim().toLowerCase().replace(/[≈~\s]/g, "").replace(/−/g, "-").replace(/,(?=\d{3}(\D|$))/g, "").replace(/,/g, ".");
+  if (/^(π|pi)$/.test(s)) return Math.PI;
+  const m = s.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(?:\/((?:\d+\.?\d*|\.\d+)))?(%)?/);
+  if (!m) return NaN;
+  let v = parseFloat(m[1]);
+  if (m[2]) v /= parseFloat(m[2]);
+  if (m[3]) v /= 100;
+  return v;
+}
+const near = (v, b) => Math.abs(v - b.value) <= b.tol;
+function answered(q, a) {
+  if (a == null) return false;
+  if (q.type === "blanks") return a.some(x => String(x).trim() !== "");
+  if (q.type === "multi") return a.length > 0;
+  if (q.type === "table" || q.type === "match") return a.some(x => x !== "" && x != null);
+  if (q.type === "essay") return a.trim().length > 0;
+  return true;
+}
+// fraction of the points earned (0..1); essays use the rubric ticks
+function fraction(q, a, checks) {
+  if (!answered(q, a)) return 0;
+  switch (q.type) {
+    case "mc": return a === q.answer ? 1 : 0;
+    case "multi": {
+      const hits = a.filter(i => q.answers.includes(i)).length, wrong = a.length - hits;
+      return Math.max(0, (hits - wrong) / q.answers.length);
+    }
+    case "blanks": {
+      const vals = q.blanks.map((_, i) => parseNum(a[i]));
+      if (q.anyOrder) {
+        const left = [...q.blanks];
+        let ok = 0;
+        for (const v of vals) { const j = left.findIndex(b => near(v, b)); if (j >= 0) { left.splice(j, 1); ok++; } }
+        return ok / q.blanks.length;
+      }
+      return vals.filter((v, i) => near(v, q.blanks[i])).length / q.blanks.length;
+    }
+    case "table": return a.filter((v, i) => String(v) === String(q.answers[i])).length / q.answers.length;
+    case "match": return a.filter((v, i) => Number(v) === q.answers[i] && v !== "").length / q.answers.length;
+    case "order": return a.filter((v, i) => v === i).length / a.length;
+    case "slider": return Math.abs(a - q.target) <= q.tol ? 1 : 0;
+    case "essay": return (checks || []).filter(Boolean).length / q.rubric.length;
+  }
+  return 0;
+}
+const grade = (q, a, checks) => Math.round(q.points * fraction(q, a, checks) * 10) / 10;
+
+/* ---------------- rendering: the exam ---------------- */
+function renderPalette() {
+  const pal = $("#palette");
+  pal.hidden = false;
+  pal.innerHTML = SECTIONS.map((name, s) => `<h2>${name}</h2><div class="pal-grid">${QUESTIONS.map((q, i) => q.section !== s ? "" :
+    `<button type="button" class="pal${answered(q, state.answers[q.id]) ? " answered" : ""}${state.flags[q.id] ? " flagged" : ""}" data-i="${i}"
+      aria-current="${i === state.index}" aria-label="Question ${i + 1}${answered(q, state.answers[q.id]) ? ", answered" : ""}${state.flags[q.id] ? ", flagged" : ""}">${i + 1}</button>`).join("")}</div>`).join("")
+    + `<div class="legend"><span><i style="background:var(--accent-tint);border-color:var(--accent)"></i>Answered</span>
+       <span><i></i>Not answered</span><span><i style="background:var(--flag);border-color:var(--flag);border-radius:50%"></i>Flagged for review</span></div>`;
+  pal.querySelectorAll(".pal").forEach(b => b.onclick = () => go(Number(b.dataset.i)));
+  const done = QUESTIONS.filter(q => answered(q, state.answers[q.id])).length;
+  $("#progress").textContent = `Answered ${done} of ${QUESTIONS.length}`;
+}
+
+function setAnswer(q, value) {
+  state.answers[q.id] = value;
+  save();
+  renderPalette();
+}
+
+function renderQuestion() {
+  const i = state.index, q = QUESTIONS[i];
+  const main = $("#main");
+  main.innerHTML = `
+    <div class="qhead"><span><span class="sec">${SECTIONS[q.section]}</span> · ${TYPE_LABEL[q.type]}</span>
+      <span>Question ${i + 1} of ${QUESTIONS.length} · ${q.points} points</span></div>
+    <h2 class="stem" id="stem" tabindex="-1">${q.stem}</h2>
+    ${q.hint ? `<p class="hint">${q.hint}</p>` : ""}
+    ${q.media || ""}
+    <div id="answer"></div>
+    <div class="qnav">
+      <button class="btn" type="button" id="prev" ${i === 0 ? "disabled" : ""}>← Previous</button>
+      <button class="btn" type="button" id="flag" aria-pressed="${!!state.flags[q.id]}">⚑ Flag for review</button>
+      <button class="btn primary" type="button" id="next">${i === QUESTIONS.length - 1 ? "Review & submit" : "Next →"}</button>
+    </div>`;
+  RENDER[q.type](q, $("#answer"), state.answers[q.id]);
+  $("#prev").onclick = () => go(i - 1);
+  $("#next").onclick = () => i === QUESTIONS.length - 1 ? askSubmit() : go(i + 1);
+  $("#flag").onclick = () => {
+    state.flags[q.id] = !state.flags[q.id];
+    $("#flag").setAttribute("aria-pressed", String(state.flags[q.id]));
+    save(); renderPalette();
+  };
+}
+
+const RENDER = {
+  mc(q, el, a) {
+    el.innerHTML = `<fieldset><legend class="sr-only">Choose one answer</legend>${q.options.map((o, i) =>
+      `<label class="opt"><input type="radio" name="${q.id}" value="${i}" ${a === i ? "checked" : ""}><span class="key">${letter(i)}</span><span>${o}</span></label>`).join("")}</fieldset>`;
+    el.querySelectorAll("input").forEach(r => r.onchange = () => setAnswer(q, Number(r.value)));
+  },
+  multi(q, el, a = []) {
+    el.innerHTML = `<fieldset><legend class="sr-only">Choose all that apply</legend>${q.options.map((o, i) =>
+      `<label class="opt"><input type="checkbox" value="${i}" ${a.includes(i) ? "checked" : ""}><span class="key">${letter(i)}</span><span>${o}</span></label>`).join("")}</fieldset>`;
+    el.querySelectorAll("input").forEach(c => c.onchange = () =>
+      setAnswer(q, [...el.querySelectorAll("input:checked")].map(x => Number(x.value))));
+  },
+  blanks(q, el, a = []) {
+    el.innerHTML = q.blanks.map((b, i) => `<label class="blank"><span>${b.label}</span>
+      <input inputmode="decimal" autocomplete="off" spellcheck="false" value="${esc(a[i] ?? "")}" aria-label="${stripTags(b.label)}${b.unit ? " in " + b.unit : ""}">
+      ${b.unit ? `<span class="unit">${b.unit}</span>` : ""}</label>`).join("");
+    el.querySelectorAll("input").forEach(inp => inp.oninput = () => setAnswer(q, [...el.querySelectorAll("input")].map(x => x.value)));
+  },
+  table(q, el, a = []) {
+    el.innerHTML = `<table class="grid"><thead><tr><th>A</th><th>B</th><th>C</th><th>F</th></tr></thead><tbody>${q.answers.map((_, r) => {
+      const bits = [r >> 2 & 1, r >> 1 & 1, r & 1];
+      return `<tr><td>${bits.join("</td><td>")}</td><td><select aria-label="F when A=${bits[0]}, B=${bits[1]}, C=${bits[2]}">
+        <option value="">–</option><option ${a[r] === "0" ? "selected" : ""}>0</option><option ${a[r] === "1" ? "selected" : ""}>1</option></select></td></tr>`;
+    }).join("")}</tbody></table>`;
+    el.querySelectorAll("select").forEach(s => s.onchange = () => setAnswer(q, [...el.querySelectorAll("select")].map(x => x.value)));
+  },
+  match(q, el, a = []) {
+    el.innerHTML = `<div class="match">${q.items.map((item, i) => `<label for="${q.id}-${i}"><b>${item}</b></label>
+      <select id="${q.id}-${i}"><option value="">Choose a unit…</option>${q.choices.map((c, j) =>
+        `<option value="${j}" ${String(a[i]) === String(j) ? "selected" : ""}>${c}</option>`).join("")}</select>`).join("")}</div>`;
+    el.querySelectorAll("select").forEach(s => s.onchange = () => setAnswer(q, [...el.querySelectorAll("select")].map(x => x.value === "" ? "" : Number(x.value))));
+  },
+  order(q, el, a) {
+    const order = [...(a || q.start)];
+    const draw = focus => {
+      el.innerHTML = `<ol class="order">${order.map((item, pos) => `<li><span>${q.items[item]}</span>
+        <button type="button" data-pos="${pos}" data-dir="-1" aria-label="Move up: ${q.items[item]}" ${pos === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" data-pos="${pos}" data-dir="1" aria-label="Move down: ${q.items[item]}" ${pos === order.length - 1 ? "disabled" : ""}>↓</button></li>`).join("")}</ol>`;
+      el.querySelectorAll("button").forEach(b => b.onclick = () => {
+        const pos = Number(b.dataset.pos), dir = Number(b.dataset.dir), to = pos + dir;
+        [order[pos], order[to]] = [order[to], order[pos]];
+        setAnswer(q, [...order]);
+        draw(`button[data-pos="${to}"][data-dir="${dir}"]`);
+      });
+      if (focus) (el.querySelector(focus) || el.querySelector(`button[data-pos]:not([disabled])`))?.focus();
+    };
+    draw();
+  },
+  slider(q, el, a) {
+    const r = a ?? q.start;
+    el.innerHTML = `<div class="bench">
+      <div class="dmm" aria-live="polite"><small>DC VOLTMETER</small><span id="reading">${q.read(r).toFixed(2)} V</span></div>
+      <label class="knob"><span>Potentiometer R2: <b id="rval">${r.toFixed(1)} kΩ</b></span>
+        <input type="range" id="pot" min="${q.min}" max="${q.max}" step="${q.step}" value="${r}"></label></div>`;
+    $("#pot").oninput = e => {
+      const v = Number(e.target.value);
+      $("#rval").textContent = `${v.toFixed(1)} kΩ`;
+      $("#reading").textContent = `${q.read(v).toFixed(2)} V`;
+      setAnswer(q, v);
+    };
+  },
+  essay(q, el, a = "") {
+    el.innerHTML = `<label class="sr-only" for="essay">Your explanation</label>
+      <textarea id="essay" placeholder="Type your explanation here.">${esc(a)}</textarea><div class="count" id="wc"></div>`;
+    const words = () => { const n = $("#essay").value.trim().split(/\s+/).filter(Boolean).length; $("#wc").textContent = `${n} word${n === 1 ? "" : "s"}`; };
+    words();
+    $("#essay").oninput = () => { words(); setAnswer(q, $("#essay").value); };
+  },
+};
+
+function go(i) {
+  if (i < 0 || i >= QUESTIONS.length) return;
+  state.index = i;
+  save();
+  renderPalette();
+  renderQuestion();
+  $("#stem").focus();
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------------- timer, start, submit ---------------- */
+let ticker = null;
+function tick() {
+  const left = Math.max(0, state.endsAt - Date.now());
+  const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+  $("#timer").textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  $("#timer").classList.toggle("warn", left < 5 * 60000);
+  if (left === 0) submit(true);
+}
+function startTimer() { ticker = setInterval(tick, 1000); tick(); }
+
+function renderStart() {
+  $("#palette").hidden = true;
+  $("#main").innerHTML = `<div class="start">
+    <h2>Engineering Fundamentals, practice exam</h2>
+    <p>${QUESTIONS.length} questions · ${TOTAL} points · ${MINUTES} minutes. Sections: ${SECTIONS.join(", ")}.</p>
+    <ul>
+      <li>Question types: multiple choice, select all that apply, fill in the blank, a truth table, matching, ordering, a hands-on circuit and written explanations.</li>
+      <li>Move with <b>Next</b> and <b>Previous</b>, or jump with the question list. Flag questions to come back to.</li>
+      <li>Number answers accept decimals, fractions (36/7), percentages (80%) and pi. Units are shown next to each box.</li>
+      <li>The timer starts when you press Start and keeps running if you reload. The exam submits itself at 00:00.</li>
+    </ul>
+    <button class="btn primary" type="button" id="start">Start exam</button></div>`;
+  $("#timer").textContent = `${MINUTES}:00`;
+  $("#start").onclick = () => {
+    state = { ...fresh(), endsAt: Date.now() + MINUTES * 60000 };
+    save();
+    beginExam();
+  };
+}
+function beginExam() {
+  $("#submitTop").hidden = false;
+  renderPalette();
+  renderQuestion();
+  startTimer();
+}
+
+function askSubmit() {
+  const open = QUESTIONS.filter(q => !answered(q, state.answers[q.id])).length;
+  const flagged = QUESTIONS.filter(q => state.flags[q.id]).length;
+  $("#confirmText").textContent = open || flagged
+    ? `You have ${open} unanswered and ${flagged} flagged question${flagged === 1 ? "" : "s"}. You can't change answers after submitting.`
+    : "All questions are answered. You can't change answers after submitting.";
+  $("#confirm").showModal();
+}
+$("#submitTop").onclick = askSubmit;
+$("#keepGoing").onclick = () => $("#confirm").close();
+$("#doSubmit").onclick = () => { $("#confirm").close(); submit(false); };
+
+function submit(timeUp) {
+  if (state.submitted) return;
+  clearInterval(ticker);
+  state.submitted = true;
+  state.usedMs = Math.min(MINUTES * 60000, MINUTES * 60000 - Math.max(0, state.endsAt - Date.now()));
+  state.timeUp = timeUp;
+  for (const q of QUESTIONS) if (q.type === "essay") state.essayChecks[q.id] = q.rubric.map(r => r.re.test(state.answers[q.id] || ""));
+  save();
+  renderResults();
+}
+
+/* ---------------- results and review ---------------- */
+function yourAnswer(q, a) {
+  if (!answered(q, a)) return "<i>Not answered</i>";
+  switch (q.type) {
+    case "mc": return `${letter(a)}. ${q.options[a]}`;
+    case "multi": return a.slice().sort().map(i => `${letter(i)}. ${q.options[i]}`).join("<br>");
+    case "blanks": return q.blanks.map((b, i) => `${b.label}: ${esc(a[i] || "–")} ${b.unit || ""}`).join("<br>");
+    case "table": return `F = ${a.map(v => v === "" ? "–" : v).join(" ")}`;
+    case "match": return q.items.map((it, i) => `${it} → ${a[i] === "" || a[i] == null ? "–" : q.choices[a[i]]}`).join("<br>");
+    case "order": return a.map((it, i) => `${i + 1}. ${q.items[it]}`).join("<br>");
+    case "slider": return `R2 = ${a.toFixed(1)} kΩ (meter ${q.read(a).toFixed(2)} V)`;
+    case "essay": return esc(a).replace(/\n/g, "<br>");
+  }
+}
+function correctAnswer(q) {
+  switch (q.type) {
+    case "mc": return `${letter(q.answer)}. ${q.options[q.answer]}`;
+    case "multi": return q.answers.map(i => `${letter(i)}. ${q.options[i]}`).join("<br>");
+    case "blanks": return q.blanks.map(b => `${b.label}: ${fmt(b.value)} ${b.unit || ""} <span class="note">(± ${b.tol})</span>`).join("<br>");
+    case "table": return `F = ${q.answers.join(" ")}`;
+    case "match": return q.items.map((it, i) => `${it} → ${q.choices[q.answers[i]]}`).join("<br>");
+    case "order": return q.items.map((it, i) => `${i + 1}. ${it}`).join("<br>");
+    case "slider": return `R2 = ${q.target.toFixed(1)} kΩ (meter 5.00 V)`;
+    case "essay": return "See the marking points below.";
+  }
+}
+
+function renderResults() {
+  $("#submitTop").hidden = true;
+  $("#palette").hidden = true;
+  $("#layout").style.gridTemplateColumns = "1fr";
+  $("#timer").textContent = "Submitted";
+  $("#timer").classList.remove("warn");
+  const rows = QUESTIONS.map(q => ({ q, got: grade(q, state.answers[q.id], state.essayChecks[q.id]) }));
+  const total = rows.reduce((s, r) => s + r.got, 0);
+  const used = Math.round(state.usedMs / 1000);
+  const sec = SECTIONS.map((name, s) => {
+    const rs = rows.filter(r => r.q.section === s);
+    return { name, got: rs.reduce((a, r) => a + r.got, 0), max: rs.reduce((a, r) => a + r.q.points, 0) };
+  });
+  $("#main").innerHTML = `
+    <h2 style="margin-top:0">Results${state.timeUp ? " (time ran out)" : ""}</h2>
+    <div class="score">
+      <div><div class="big" id="total">${fmt(total, 1)} / ${TOTAL}</div><div class="note">${Math.round(100 * total / TOTAL)}% · time used ${Math.floor(used / 60)} min ${used % 60} s</div></div>
+      <div class="bars">${sec.map(s => `<div class="bar"><span>${s.name}</span><i><b style="width:${100 * s.got / s.max}%"></b></i><span>${fmt(s.got, 1)} / ${s.max}</span></div>`).join("")}</div>
+    </div>
+    <p class="note">Explanations are marked by key ideas found in your text. Check each marking point and tick or untick it yourself: the score updates.</p>
+    <div class="review">${rows.map(({ q, got }, i) => {
+      const cls = got >= q.points ? "full" : got > 0 ? "part" : "zero";
+      const checks = state.essayChecks[q.id] || [];
+      return `<article class="rq ${cls}" id="r-${q.id}">
+        <h3><span>${i + 1}. ${SECTIONS[q.section]} · ${TYPE_LABEL[q.type]}</span><span class="pts">${fmt(got, 1)} / ${q.points}</span></h3>
+        <div>${q.stem}</div>
+        <dl class="ans"><dt>Your answer</dt><dd>${yourAnswer(q, state.answers[q.id])}</dd>
+          <dt>Correct</dt><dd>${correctAnswer(q)}</dd></dl>
+        ${q.type === "essay" ? `<div class="rubric">${q.rubric.map((r, k) =>
+          `<label><input type="checkbox" data-q="${q.id}" data-k="${k}" ${checks[k] ? "checked" : ""} ${answered(q, state.answers[q.id]) ? "" : "disabled"}> ${r.point}</label>`).join("")}</div>` : ""}
+        <div class="why"><b>Explanation.</b> ${q.explain}</div></article>`;
+    }).join("")}</div>
+    <div class="qnav"><button class="btn" type="button" id="retake">Retake the exam</button>
+      <button class="btn" type="button" onclick="window.scrollTo({top:0})">Back to top</button></div>`;
+  document.querySelectorAll(".rubric input").forEach(c => c.onchange = () => {
+    state.essayChecks[c.dataset.q][Number(c.dataset.k)] = c.checked;
+    save();
+    renderResults();
+    document.querySelector(`.rubric input[data-q="${c.dataset.q}"][data-k="${c.dataset.k}"]`)?.focus();
+  });
+  $("#retake").onclick = () => {
+    state = fresh();
+    save();
+    $("#layout").style.gridTemplateColumns = "";
+    renderStart();
+  };
+}
+
+/* ---------------- keyboard and boot ---------------- */
+document.addEventListener("keydown", e => {
+  if (!state.endsAt || state.submitted || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest("input, textarea, select, dialog")) return;
+  if (e.key === "ArrowRight") go(state.index + 1);
+  if (e.key === "ArrowLeft") go(state.index - 1);
+});
+if (state.submitted) renderResults();
+else if (state.endsAt && state.endsAt > Date.now()) beginExam();
+else if (state.endsAt) submit(true);  // came back after time ran out
+else renderStart();
+window.examApi = { QUESTIONS, TOTAL, parseNum, grade, fraction, state: () => state };
+</script>
+</body>
+</html>

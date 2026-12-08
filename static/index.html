@@ -41,7 +41,11 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* hidden always wins over a display set below */
 html, body { height: 100%; margin: 0; }
+/* phones: no double-tap zoom (tapping the answer or A+ twice zoomed the page in), no bigger text on rotation;
+   pinch zoom still works */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   font-family: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--ground); color: var(--ink);
@@ -83,8 +87,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ghost .count { display: inline-block; min-width: 1.4em; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--them-tint); color: var(--them); font-weight: 700; font-size: .85em; text-align: center; }
 
 /* main split */
-main { flex: 1; display: grid; grid-template-columns: minmax(280px, 38%) 1fr; min-height: 0; }
-.col { display: flex; flex-direction: column; min-height: 0; }
+/* minmax(0, …): a long code line scrolls inside its box instead of widening the page */
+main { flex: 1; display: grid; grid-template-columns: minmax(280px, 38%) minmax(0, 1fr); min-height: 0; }
+.col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .col-head { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 18px 8px; }
 .col-head h2 { margin: 0; font-size: 1em; color: var(--ink-2); font-weight: 700; }
 .col-head small { color: var(--ink-3); }
@@ -114,9 +119,15 @@ main { flex: 1; display: grid; grid-template-columns: minmax(280px, 38%) 1fr; mi
 .answer .body p { margin: 0 0 .5em; }
 .answer .body ul, .answer .body ol { margin: .3em 0 .5em; padding-left: 1.3em; }
 .answer .body li { margin: .2em 0; }
-.answer .body code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .9em; }
-.answer .body pre { background: var(--surface-2); padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: .85em; }
-.answer .body pre code { background: none; padding: 0; }
+.answer .body code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .9em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono", "Liberation Mono", monospace; }
+.answer .body pre { background: var(--surface-2); padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: calc(15px * var(--scale)); line-height: 1.5; }
+.answer .body pre code { background: none; padding: 0; font-size: 1em; }
+/* code to copy: its language and a Copy button above it */
+.answer .body .code { margin: .4em 0 .8em; }
+.answer .body .code pre { margin: 0; border-radius: 0 0 8px 8px; }
+.code-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; padding: 5px 6px 5px 12px; font-size: calc(13px * var(--scale)); color: var(--ink-3); }
+.code-head button { border: 1px solid var(--line); background: var(--surface); color: var(--them); border-radius: 6px; padding: 3px 12px; cursor: pointer; font-weight: 700; }
+.code-head button:hover { background: var(--them-tint); }
 .answer.latest .body { font-size: 1.38em; }
 .answer.latest .body p:first-child strong, .answer.latest .body > strong:first-child {
   background: linear-gradient(transparent 12%, var(--mark) 12%, var(--mark) 92%, transparent 92%);
@@ -125,11 +136,19 @@ main { flex: 1; display: grid; grid-template-columns: minmax(280px, 38%) 1fr; mi
 .answer:not(.latest) { opacity: .78; }
 .answer:not(.latest):hover { opacity: 1; }
 .answer .err { color: var(--rec); }
+/* Screen: what it's doing now (reading your screen, the question it read), and each answer still being worked out */
+.screen-state { margin: 0; padding: 0 18px 8px; color: var(--ink-2); font-size: .95em; overflow-wrap: anywhere; }
+.screen-state::before, .answer .work::before { content: "●"; margin-right: 8px; color: var(--ink-3); }
+.screen-state.busy::before, .answer .work::before { color: var(--them); animation: blink 1s steps(1) infinite; }
+.screen-state .act { color: var(--ink); font-weight: 600; }
+.answer .work { margin: 8px 0 0; color: var(--ink-2); font-size: 1.05em; }
+@media (prefers-reduced-motion: reduce) { .screen-state.busy::before, .answer .work::before { animation: none; } }
 .cursor::after { content: ""; display: inline-block; width: .5em; height: 1em; background: var(--ink-3); margin-left: 2px; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cursor::after { animation: none; } .meter b { transition: none; } }
 
 .ask { display: flex; gap: 8px; padding: 12px 24px 14px; border-top: 1px solid var(--line); background: var(--surface); flex-wrap: wrap; }
+#screenBtn[aria-pressed="true"] { border-color: var(--them); color: var(--them); font-weight: 600; }
 .ask input { flex: 1; min-width: 160px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 .primary { border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; background: var(--them); color: #fff; font-weight: 700; }
 @media (prefers-color-scheme: dark) { .primary { color: #0D1720; } }
@@ -177,7 +196,8 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
 /* Phone: an answers-only teleprompter. A black background and dim amber text give off as little light as
    possible, so the screen doesn't show up as a reflection in glasses on camera. */
 #followBtn { display: none; }
-@media (max-width: 760px) {
+/* a phone held either way (a big phone on its side is wider than 760px); keep in step with phoneView in the script */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   :root {
     --ground: #000; --surface: #000; --surface-2: #000; --line: #1F1B16;
     --ink: #9C7A4E; --ink-2: #7D6747; --ink-3: #5E4E37; --them: #8A7350; --them-tint: #000; --me: #7D6747; --me-tint: #000;
@@ -186,7 +206,12 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
     --read: #4A3D2C; --now: #C99A5B;
     color-scheme: dark;
   }
-  main { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  /* text sized from the screen, not a fixed 16px, so a small phone shows the same layout as a big one (on its
+     side the height sets it). --ui is the buttons and lines around the answer: A− / A+ change only the answer */
+  :root { --ui: clamp(13px, min(4.1vw, 4.4vh), 17px); }
+  body { font-size: calc(var(--ui) * var(--scale)); }
+  .bar, .ask { font-size: var(--ui); }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
   main > .col:first-child, .meters, .timer, #filesBtn, #settingsBtn, #phoneBtn, #askInput, .ask button[type="submit"] { display: none; }
   #followBtn { display: inline-flex; }
   /* Record stays usable from the phone, as an outline with a ring instead of a filled dot: nothing glows */
@@ -201,11 +226,66 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
   #followBtn[aria-pressed="false"] { color: var(--ink-3); text-decoration: line-through; }
   .answers-col { border: 0; }
   .answers { padding: 0 16px 40vh; }  /* room for the last lines to scroll up to the reading line */
-  .answer.latest .body { font-size: 1.5em; line-height: 1.6; }
   .answer .w.read { color: var(--read); }
   .answer .w.now { color: var(--now); }
+  /* typing it (Screen saw how far): typed lines dim, the next one to type lights up */
+  .answer .typed, .answer .typed .w { color: var(--read); }
+  .answer .next, .answer .next .w { color: var(--now); }
   .primary { background: none; border: 1px solid var(--line); color: var(--ink); }
   .toast { background: #000; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+  /* Only the newest answer, sized to fit the room it has (fitAnswer sets --fit), so there's nothing to scroll or
+     touch. A− / A+ set the biggest size; it shrinks down to a floor (12px text, 14px code); only an answer too long even then
+     scrolls, along with your voice. No timing or Copy here: copy on the computer. */
+  .col-head, .answer:not(.latest), .answer .meta, .code-head { display: none; }
+  .answer.latest { border-bottom: 0; padding: 10px 0 8px; }
+  .answer .q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .answer.latest .q { font-size: max(11px, .95em * var(--fit, 1)); }
+  .answer.latest .body { font-size: max(12px, 1.5em * var(--fit, 1)); line-height: 1.45; }
+  #answers.fits { padding-bottom: 0; }
+  /* code at the buttons' size (A− / A+ too); to fit, it shrinks to 14px at most: a longer one scrolls along as you
+     type it. It reads as one paragraph to make the most of the screen (md()'s codeHtml): → for each indent level,
+     · for each space, ↵ for each new line, at half strength so the code stands out */
+  .answer .body pre { white-space: normal; overflow-wrap: anywhere; border-left: 2px solid var(--line); border-radius: 0; padding: 4px 0 4px 10px;
+    font-size: max(14px * var(--scale), var(--ui) * var(--scale) * var(--fit, 1)); line-height: 1.45; }
+  .answer .body pre [data-l]::before { content: attr(data-t); opacity: .75; }
+  .answer .body pre [data-l]:not([data-t=""])::before { margin-right: .4ch; }
+  .answer .body pre .ld { display: none; }  /* the indent's own spaces: its → show it, and stay with the code */
+  .answer .body pre [data-l]::after, .answer .body pre .bl::after { content: "↵"; opacity: .75; }
+  .answer .body pre .sp { word-spacing: -1ch; }  /* the space itself takes no room: its · shows it */
+  .answer .body pre .sp::before { content: "·"; opacity: .45; }
+  .answer .body .code pre { border-radius: 0; }
+  /* two lines at most; a margin, not padding, so no sliver of a third line shows */
+  .screen-state { font-size: calc(var(--ui) * .95); padding: 0; margin: 8px 16px 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .rec-btn { flex: none; }  /* never squashed onto its neighbour */
+  /* the two buttons share the bottom row: big, easy targets */
+  .ask { padding: 10px 16px 12px; flex-wrap: nowrap; }
+  .ask > button { flex: 1; padding: 12px 10px; }
+  /* a warning or error takes the header's row while it shows (the newest one, two lines at most), so it never
+     covers the answer or takes its room; info messages stay on the computer (see toast()) */
+  .toasts { position: static; order: -1; max-width: none; flex: none; font-size: calc(var(--ui) * .85); }
+  body:has(.toast) > .bar { display: none; }
+  .toast { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 12px; min-height: 3.4em; align-items: center; }
+  .toast:not(:last-child) { display: none; }
+  .toast span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+}
+@media (max-width: 360px) {
+  .bar { gap: 6px; padding: 8px; }
+  .tools .ghost, .rec-btn { padding: 6px 7px; }
+}
+/* a phone on its side: every line of height goes to the answer */
+@media (max-width: 760px) and (max-height: 500px), (pointer: coarse) and (max-height: 500px) {
+  .bar { padding: 4px 12px; }
+  /* the two buttons stand in a column on the right (there's width to spare), so the answer gets the full height */
+  .answers-col { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+  .screen-state { grid-column: 1 / -1; margin-top: 4px; -webkit-line-clamp: 1; }
+  #answers { grid-row: 2; grid-column: 1; }
+  .ask { grid-row: 2; grid-column: 2; flex-direction: column; justify-content: flex-end; border-top: 0; border-left: 1px solid var(--line); padding: 8px 12px; }
+  .ask > button { flex: none; padding: 10px 14px; }
+  .answer.latest { padding: 6px 0 4px; }
+  .answer .q, .toast span { -webkit-line-clamp: 1; }
+  .answer.latest .body { line-height: 1.35; }
+  .answer .body pre { line-height: 1.3; }
+  .answers { padding-bottom: 30vh; }
 }
 </style>
 </head>
@@ -226,7 +306,7 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
     <button class="ghost" type="button" id="filesBtn">Files<span class="count" id="docCount">0</span></button>
     <button class="ghost" type="button" id="settingsBtn">Settings</button>
     <button class="ghost" type="button" id="phoneBtn">Phone</button>
-    <button class="ghost" type="button" id="followBtn" aria-pressed="true" title="Scroll the answer along as you read it out">Follow</button>
+    <button class="ghost" type="button" id="followBtn" aria-pressed="true" title="Scroll the answer along as you read it out or type it">Follow</button>
   </div>
 </header>
 
@@ -243,6 +323,7 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
 
   <section class="col answers-col" aria-labelledby="aHead">
     <div class="col-head"><h2 id="aHead">Answers</h2><small id="aHint"></small></div>
+    <p id="screenState" class="screen-state" role="status" hidden></p>
     <div id="answers" class="answers">
       <div class="empty" id="aEmpty">
         <p>Answers appear here as soon as the interviewer asks a question, built from the files you add.</p>
@@ -251,6 +332,7 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
     </div>
     <form class="ask" id="askForm">
       <button class="primary" type="button" id="answerNow" title="Shortcut: A">Answer now</button>
+      <button class="ghost" type="button" id="screenBtn" aria-pressed="false" title="Look at your screen now, then answer again whenever it really changes. Press again to stop. Shortcut: S">Screen</button>
       <label class="sr-only" for="askInput">Ask the AI</label>
       <input id="askInput" autocomplete="off" placeholder="Ask anything, e.g. “give me a stronger example”">
       <button class="ghost" type="submit">Ask</button>
@@ -314,12 +396,15 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
           </select>
         </label>
         <label class="check"><input type="checkbox" name="auto_answer"> Answer automatically when a question is detected</label>
+        <label class="check"><input type="checkbox" name="see_screen"> Also look at my screen for every answer</label>
+        <p class="note">The Screen button (which keeps watching for real changes until you press it again) and this option send the AI a picture of each of your screens. Pictures are never saved. On a Mac, allow Terminal under Privacy &amp; Security &gt; Screen Recording.</p>
         <label class="field"><span>Extra instructions</span><textarea name="extra_instructions" rows="3" placeholder="e.g. I'm applying for a junior data analyst role. Keep answers humble and specific."></textarea></label>
         <details>
           <summary>Models</summary>
           <label class="field"><span>Claude answer model</span><input name="claude_answer_model"></label>
           <label class="field"><span>Claude question-check model</span><input name="claude_fast_model"></label>
           <label class="field"><span>Claude effort</span><input name="claude_effort"><small>low = fastest first words. Leave blank for the model default.</small></label>
+          <label class="field"><span>Claude effort for Screen</span><input name="claude_screen_effort"><small>high, xhigh or max. Higher thinks longer and gets hard questions right more often.</small></label>
           <label class="field"><span>OpenAI answer model</span><input name="openai_answer_model"></label>
           <label class="field"><span>OpenAI question-check model</span><input name="openai_fast_model"></label>
           <label class="field"><span>OpenAI reasoning effort</span><input name="openai_reasoning_effort"><small>low = fastest. Leave blank if your model doesn't support it.</small></label>
@@ -337,14 +422,14 @@ details summary { cursor: pointer; color: var(--ink-2); margin-bottom: 8px; }
         <label class="check"><input type="checkbox" name="save_audio"> Also save the audio recording</label>
       </fieldset>
     </div>
-    <div class="dlg-foot"><button class="ghost" type="button" data-close>Cancel</button><button class="primary" type="submit" id="saveSettings">Save settings</button></div>
+    <div class="dlg-foot"><button class="ghost" type="button" id="quitBtn" style="margin-right: auto" title="It runs in the background until you quit. A recording in progress is saved first.">Quit app</button><button class="ghost" type="button" data-close>Cancel</button><button class="primary" type="submit" id="saveSettings">Save settings</button></div>
   </form>
 </dialog>
 
 <script src="/static/follow.js"></script>
 <script>
 const $ =(s, el = document) => el.querySelector(s);
-const state = { turns: new Map(), answers: new Map(), detections: {}, status: { state: "idle" }, info: null, latestId: null, scale: 1 };
+const state = { turns: new Map(), answers: new Map(), detections: {}, status: { state: "idle" }, info: null, latestId: null, scale: 1, screenWatch: false };
 
 /* ---------------- helpers ---------------- */
 function esc(s) { return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -354,28 +439,50 @@ function inline(s) {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
 }
+// The phone shows code as one paragraph, to make the most of its screen: → for each indent level (data-t), · for
+// each space, ↵ for each new line, drawn by its CSS only. The text stays the code as it is, for the computer and
+// Copy code.
+function codeHtml(lines) {  // [raw line, its number or 0 when blank]
+  const indent = raw => raw.match(/^\s*/)[0].replace(/\t/g, "    ").length;
+  const indents = lines.map(([raw]) => raw.trim() ? indent(raw) : 0).filter(Boolean);
+  const unit = indents.length ? Math.min(...indents) : 4;
+  return lines.map(([raw, n]) => {
+    if (!n) return `<span class="bl">${esc(raw)}</span>`;
+    const lead = raw.match(/^\s*/)[0], level = lead ? Math.max(1, Math.round(indent(raw) / unit)) : 0;
+    const rest = esc(raw.slice(lead.length)).replace(/ /g, '<span class="sp"> </span>');
+    return `<span data-l="${n}" data-t="${"→".repeat(level)}"><span class="ld">${lead}</span>${rest}</span>`;
+  }).join("\n");
+}
+// Every line that isn't blank or a ``` fence gets a number (data-l), the same as the server's answer_lines():
+// the screen check says how far you've typed by it.
 function md(text) {
-  const out = []; let list = null; let code = null;
+  const out = []; let list = null; let code = null; let lang = ""; let n = 0;
   const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
   for (const raw of text.split("\n")) {
     if (raw.trim().startsWith("```")) {
-      if (code === null) { close(); code = []; } else { out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); code = null; }
+      if (code === null) { close(); code = []; lang = raw.trim().slice(3).trim(); }
+      else {  // a finished block: code to copy and paste, with its own Copy button
+        out.push(`<div class="code"><div class="code-head"><span>${esc(lang)}</span><button type="button" data-copy-code>Copy code</button></div>`
+          + `<pre><code>${codeHtml(code)}</code></pre></div>`);
+        code = null;
+      }
       continue;
     }
-    if (code !== null) { code.push(raw); continue; }
-    const line = raw.trimEnd();
+    if (code !== null) { code.push([raw, raw.trim() ? ++n : 0]); continue; }
+    const line = raw.trimEnd(), l = line.trim() ? ` data-l="${++n}"` : "";
     let m;
-    if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); out.push("<ul>"); list = "ul"; } out.push(`<li>${inline(m[1])}</li>`); }
-    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { close(); out.push("<ol>"); list = "ol"; } out.push(`<li>${inline(m[1])}</li>`); }
-    else if ((m = line.match(/^#{1,6}\s+(.*)/))) { close(); out.push(`<p><strong>${inline(m[1])}</strong></p>`); }
-    else if (line.trim()) { close(); out.push(`<p>${inline(line)}</p>`); }
+    if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); out.push("<ul>"); list = "ul"; } out.push(`<li${l}>${inline(m[1])}</li>`); }
+    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { close(); out.push("<ol>"); list = "ol"; } out.push(`<li${l}>${inline(m[1])}</li>`); }
+    else if ((m = line.match(/^#{1,6}\s+(.*)/))) { close(); out.push(`<p${l}><strong>${inline(m[1])}</strong></p>`); }
+    else if (line.trim()) { close(); out.push(`<p${l}>${inline(line)}</p>`); }
     else close();
   }
-  if (code !== null) out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+  if (code !== null) out.push(`<pre><code>${codeHtml(code)}</code></pre>`);
   close();
   return out.join("");
 }
 function toast(message, level = "info", ms = 6000) {
+  if (level === "info" && phoneView.matches) return;  // "Transcript saved…" and the like are for the computer
   const el = document.createElement("div");
   el.className = `toast ${level}`;
   el.innerHTML = `<span>${esc(message)}</span><button type="button" aria-label="Dismiss">×</button>`;
@@ -426,35 +533,78 @@ function renderAnswer(a) {
   let el = document.getElementById(a.id);
   if (!el) {
     el = document.createElement("article");
-    el.id = a.id; el.className = "answer";
-    el.innerHTML = `<div class="q"><span></span><span class="meta"></span></div><div class="body"></div>`;
+    el.id = a.id; el.className = "answer"; el.dataset.t0 = String(Date.now());
+    el.innerHTML = `<div class="q"><span></span><span class="meta"></span></div><div class="body"></div><p class="work" hidden></p>`;
     list.prepend(el);
     if (state.latestId && state.latestId !== a.id) document.getElementById(state.latestId)?.classList.remove("latest");
     state.latestId = a.id; el.classList.add("latest");
     list.scrollTop = 0;
     tpStart(a.id);
   }
-  el.querySelector(".q span").textContent = (a.manual ? "You asked: " : "") + a.question;
+  el.querySelector(".q span").textContent = (a.manual && !a.screen ? "You asked: " : "") + a.question;
   const meta = [];
+  if (a.screen) meta.push("saw your screen");
   if (a.latency_ms != null) meta.push(`first words in ${(a.latency_ms / 1000).toFixed(1)}s`);
-  el.querySelector(".meta").innerHTML = esc(meta.join(" ")) + (a.done && a.text ? ` <button type="button" data-copy>Copy</button>` : "");
+  el.querySelector(".meta").innerHTML = esc(meta.join(" · ")) +(a.done && a.text ? ` <button type="button" data-copy>Copy</button>` : "");
   const body = el.querySelector(".body");
   body.innerHTML = a.error ? `<p class="err">${esc(a.error)}</p>` + md(a.text || "") : md(a.text || "");
-  body.classList.toggle("cursor", !a.done);
+  // A Screen answer appears as soon as the question is read: say what it's doing until the words come
+  const work = el.querySelector(".work");
+  work.hidden = a.done || !WORK_TEXT[a.status];
+  body.classList.toggle("cursor", !a.done && work.hidden);
+  body.hidden = !a.text && !a.error && !work.hidden;
+  work.dataset.text = WORK_TEXT[a.status] || "";
+  tickWork(el);
   tpRender(el);
+  typedPaint(el, a);
+  fitAnswer();
 }
+// Phone: size the newest answer to fit the room it has, so it all shows without touching the phone. Finds the
+// biggest size that fits, up to the normal one; the CSS keeps it readable (its floor). Too long even at the floor?
+// It keeps the floor and scrolls along with your voice.
+let fitQueued = false;
+function fitAnswer() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { fitQueued = false; fitNow(); });
+}
+function fitNow() {
+  const box = $("#answers"), el = document.getElementById(state.latestId);
+  if (!phoneView.matches || !el) { box.style.removeProperty("--fit"); box.classList.remove("fits"); return; }
+  box.classList.add("fits");
+  const fits = f => { box.style.setProperty("--fit", f); return el.getBoundingClientRect().height <= box.clientHeight + 0.5; };
+  if (fits(1)) return;
+  let lo = 0.1, hi = 1;  // the CSS floors stop it well before 0.1
+  if (!fits(lo)) {  // too long to fit: it scrolls along with you, so put your place back on the reading line
+    box.classList.remove("fits");
+    const s = typingAt(el) || (tp.id === el.id && tp.follower?.pos ? tp.spans[tp.follower.pos] : null);
+    if (s) toReadingLine(s, false, false);
+    return;
+  }
+  for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  fits(lo);
+}
+new ResizeObserver(fitAnswer).observe($("#answers"));  // turned, a message came or went, the screen line changed
+document.fonts?.ready.then(fitAnswer);
+const WORK_TEXT = { thinking: "Read the question. Thinking it through", python: "Running Python to work out the numbers" };
+function tickWork(el) {
+  const work = el.querySelector(".work");
+  if (!work.hidden) work.textContent = `${work.dataset.text}… ${Math.round((Date.now() - Number(el.dataset.t0)) / 1000)}s`;
+}
+setInterval(() => document.querySelectorAll(".answer").forEach(tickWork), 1000);
 /* ---------------- phone: follow your voice through the answer ---------------- */
 // On the phone the newest answer works like a teleprompter: as your mic transcript ("Me") comes in,
 // the words you've read dim, the next few light up, and the answer scrolls to keep your place.
-const phoneView = matchMedia("(max-width: 760px)");
+const phoneView = matchMedia("(max-width: 760px), (pointer: coarse) and (max-height: 500px)");  // same as the CSS
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const clock = () => performance.now() / 1000;
 const tp = { id: null, spans: [], follower: null, heard: new Map(), on: true, pace: new Follow.Pace(), creep: 0, pausedUntil: 0 };
 const spoken = t => `${t.final || ""} ${t.interim || ""}`.trim().split(/\s+/).filter(Boolean);
 
 function markWords(body) {
-  const texts = [], spans = [];
-  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const texts = [], spans = [];  // code is typed, not read out: the teleprompter skips it
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT,
+    { acceptNode: n => n.parentElement.closest(".code, pre") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   while (walk.nextNode()) texts.push(walk.currentNode);
   for (const node of texts) {
     const frag = document.createDocumentFragment();
@@ -496,12 +646,33 @@ function tpHeard(t) {
   tpPaint();
   tpScroll(true);
 }
-function tpScroll(smooth) {  // keep your place about a third of the way down; only ever scroll forward
-  if (!tp.on || !phoneView.matches || !tp.follower || clock() < tp.pausedUntil) return;
-  const box = $("#answers"), s = tp.spans[Math.min(tp.follower.pos + Math.floor(tp.creep), tp.spans.length - 1)];
-  if (!s) return;
+function toReadingLine(s, smooth, forwardOnly) {  // put s about a third of the way down
+  const box = $("#answers");
   const top = box.scrollTop + s.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight * 0.3;
-  if (top > box.scrollTop + 2) box.scrollTo({ top, behavior: smooth && !calmMotion.matches ? "smooth" : "auto" });
+  if (!forwardOnly || top > box.scrollTop + 2) box.scrollTo({ top, behavior: smooth && !calmMotion.matches ? "smooth" : "auto" });
+}
+function tpScroll(smooth) {  // keep your place on the reading line; only ever scroll forward
+  if (!tp.on || !phoneView.matches || !tp.follower || clock() < tp.pausedUntil) return;
+  if (typingAt(document.getElementById(tp.id))) return;  // you're typing this answer: that leads, not your voice
+  const s = tp.spans[Math.min(tp.follower.pos + Math.floor(tp.creep), tp.spans.length - 1)];
+  if (s) toReadingLine(s, smooth, true);
+}
+/* ---------------- phone: follow what you type ---------------- */
+// While Screen watches, each check says how far you've typed the newest answer (its line number, md()'s data-l):
+// typed lines dim, the next one lights up and stays on the reading line, so long code scrolls by itself. Until it's
+// all typed this leads, not your voice (you may think out loud while you type). Either way, back or forward.
+function typedPaint(el, a) {
+  const n = a.typed || 0;
+  el.querySelectorAll("[data-l]").forEach(x => {
+    const l = Number(x.dataset.l);
+    x.classList.toggle("typed", l <= n);
+    x.classList.toggle("next", n > 0 && l === n + 1);
+  });
+}
+const typingAt = el => el?.querySelector(".next");  // the next line to type, while you're typing this answer
+function typedScroll() {
+  const s = typingAt(document.getElementById(state.latestId));
+  if (s && tp.on && phoneView.matches && clock() >= tp.pausedUntil) toReadingLine(s, true, false);
 }
 // Adaptive: still talking but nothing matched for a moment (misheard, or saying it your own way)?
 // Keep moving at your speaking pace, up to 15 words past the last match; hold still when you stop.
@@ -522,9 +693,12 @@ $("#followBtn").onclick = () => {
 };
 
 $("#answers").addEventListener("click", e => {
-  if (!e.target.matches("[data-copy]")) return;
-  const a = state.answers.get(e.target.closest(".answer").id);
-  navigator.clipboard?.writeText(a.text).then(() => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1500); });
+  const btn = e.target.closest("[data-copy], [data-copy-code]");
+  if (!btn) return;
+  const text = btn.matches("[data-copy-code]") ? btn.closest(".code").querySelector("code").textContent
+    : state.answers.get(btn.closest(".answer").id).text;
+  const label = btn.textContent;
+  navigator.clipboard?.writeText(text).then(() => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = label, 1500); });
 });
 
 /* ---------------- status / recording ---------------- */
@@ -565,24 +739,60 @@ async function answerNow(question = "") {
   try { await api("/api/answer", { method: "POST", body: JSON.stringify({ question }) }); }
   catch (e) { toast(e.message, "warn"); }
 }
+/* Screen: on = look now, then answer again whenever the screen really changes */
+function renderScreenBtn(on) {
+  state.screenWatch = on;
+  $("#screenBtn").setAttribute("aria-pressed", String(on));
+  $("#screenBtn").textContent = on ? "Watching" : "Screen";
+  $("#answerNow").title = on ? "Look at your screen again and answer what's on it. Shortcut: A" : "Shortcut: A";
+  renderScreenState(on ? state.screenState : {});
+}
+const SCREEN_TEXT = {
+  reading: () => "Reading your screen…",
+  new: () => "Read the question on your screen. Answering it below.",
+  same: q => `Already answered, watching for the next question: ${q.length > 70 ? q.slice(0, 68) + "…" : q}`,
+  none: () => "No new question on your screen. Watching for the next one.",
+  error: () => "Couldn't check your screen this time. Still watching.",
+};
+function renderScreenState(st) {
+  state.screenState = st || {};
+  const el = $("#screenState"), say = SCREEN_TEXT[state.screenState.state];
+  el.hidden = !state.screenWatch;
+  const act = state.screenState.action;  // what you did since the last look: "scrolled down", "zoomed in"…
+  el.replaceChildren(...(act ? [Object.assign(document.createElement("span"),
+    { className: "act", textContent: `${act[0].toUpperCase()}${act.slice(1)}. ` })] : []),
+    say ? say(state.screenState.question || "") : "Watching your screen for the next question.");
+  el.classList.toggle("busy", state.screenState.state === "reading");
+}
+async function toggleScreen() {
+  try { await api("/api/screen", { method: "POST", body: JSON.stringify({ watch: !state.screenWatch }) }); }
+  catch (e) { toast(e.message, "warn"); }
+}
 $("#answerNow").onclick = () => answerNow();
+$("#screenBtn").onclick = toggleScreen;
 $("#askForm").onsubmit = e => {
   e.preventDefault();
   const q = $("#askInput").value.trim(); if (!q) { $("#askInput").focus(); return; }
   $("#askInput").value = ""; answerNow(q);
 };
 document.addEventListener("keydown", e => {
-  if (e.key.toLowerCase() !== "a" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if ((key !== "a" && key !== "s") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest("input, textarea, select, dialog")) return;
-  e.preventDefault(); answerNow();
+  e.preventDefault(); key === "s" ? toggleScreen() : answerNow();
 });
 
 /* ---------------- text size ---------------- */
+// A phone keeps its own text size (on the phone), so A+ on a big monitor doesn't blow up the phone, or the reverse.
 function setScale(v, save = true) {
   state.scale = Math.min(2, Math.max(0.7, Math.round(v * 10) / 10));
   document.documentElement.style.setProperty("--scale", state.scale);
-  if (save) api("/api/settings", { method: "POST", body: JSON.stringify({ font_scale: state.scale }) }).catch(() => { });
+  fitAnswer();
+  if (!save) return;
+  if (phoneView.matches) localStorage.setItem("phoneScale", state.scale);
+  else api("/api/settings", { method: "POST", body: JSON.stringify({ font_scale: state.scale }) }).catch(() => { });
 }
+if (phoneView.matches) setScale(Number(localStorage.getItem("phoneScale")) || 1, false);
 $("#smaller").onclick = () => setScale(state.scale - 0.1);
 $("#bigger").onclick = () => setScale(state.scale + 0.1);
 
@@ -596,10 +806,11 @@ function renderInfo(info) {
   ).join("") : `<li><span class="note">No files yet. Answers will be generic until you add your CV or the job description.</span></li>`;
   $("#docTrim").hidden = !info.docs_trimmed;
   const s = info.settings;
-  if (s && s.font_scale && s.font_scale !== state.scale) setScale(s.font_scale, false);
+  if (s && s.font_scale && s.font_scale !== state.scale && !phoneView.matches) setScale(s.font_scale, false);
   const keys = s?.keys || {};
   const provKey = s?.provider === "openai" ? keys.openai_api_key : keys.anthropic_api_key;
-  $("#aHint").textContent = s ? `${s.provider === "openai" ? "ChatGPT" : "Claude"}${provKey ? "" : " (no key yet)"}` : "";
+  $("#aHint").textContent = (s ? `${s.provider === "openai" ? "ChatGPT" : "Claude"}${provKey ? "" : " (no key yet)"} · ` : "")
+    + (info.version ? `version ${info.version}` : "");
 }
 $("#filesBtn").onclick = () => $("#filesDlg").showModal();
 $("#phoneBtn").onclick = async () => {
@@ -675,6 +886,10 @@ $("#settingsForm").onsubmit = async e => {
   try { renderInfo(await api("/api/settings", { method: "POST", body: JSON.stringify(body) })); $("#settingsDlg").close(); toast("Settings saved"); }
   catch (err) { toast(err.message, "error"); }
 };
+$("#quitBtn").onclick = async () => {  // the app runs in the background: this is how it ends
+  try { await api("/api/quit", { method: "POST" }); state.quit = true; $("#settingsDlg").close(); }
+  catch (e) { toast(e.message, "error"); }
+};
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
 
@@ -693,14 +908,18 @@ function handle(ev) {
       state.detections = Object.fromEntries(Object.entries(ev.detections || {}).map(([k, v]) => [Number(k), v]));
       ev.turns.forEach(t => { state.turns.set(t.id, t); renderTurn(t); });
       ev.answers.forEach(a => { state.answers.set(a.id, a); renderAnswer(a); });
-      state.status = ev.status; renderStatus(); break;
+      state.status = ev.status; renderStatus(); state.screenState = ev.screen_state || {}; renderScreenBtn(!!ev.screen_watch); break;
+    case "screen_watch": state.screenState = {}; renderScreenBtn(ev.on); break;
+    case "screen_state": renderScreenState(ev); break;
     case "clear": reset(); break;
     case "turn": state.turns.set(ev.turn.id, ev.turn); renderTurn(ev.turn); tpHeard(ev.turn); break;
     case "turn_removed": state.turns.delete(ev.id); document.getElementById(`t${ev.id}`)?.remove(); break;
     case "detector": state.detections[ev.turn_id] = ev.result; renderChip(ev.turn_id); break;
     case "answer_start": { const a = { ...ev.answer, text: "", done: false }; state.answers.set(a.id, a); renderAnswer(a); break; }
     case "answer_delta": { const a = state.answers.get(ev.id); if (a) { a.text += ev.text; renderAnswer(a); } break; }
+    case "answer_status": { const a = state.answers.get(ev.id); if (a) { a.status = ev.status; renderAnswer(a); } break; }
     case "answer_done": { const a = state.answers.get(ev.id); if (a) { Object.assign(a, { done: true, error: ev.error, latency_ms: ev.latency_ms ?? a.latency_ms }); renderAnswer(a); } break; }
+    case "typed": { const a = state.answers.get(ev.id), el = document.getElementById(ev.id); if (a && el) { a.typed = ev.line; typedPaint(el, a); typedScroll(); } break; }
     case "status": state.status = ev; renderStatus(); break;
     case "levels":
       $("#lvlMe").style.width = `${Math.round(ev.me * 100)}%`;
@@ -710,9 +929,14 @@ function handle(ev) {
   }
 }
 function connect() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => { state.quit = false; };
   ws.onmessage = m => handle(JSON.parse(m.data));
-  ws.onclose = () => { $("#status").textContent = "Lost connection to the app. Is its window still open? Retrying…"; setTimeout(connect, 1500); };
+  ws.onclose = () => {  // keeps trying, so the page comes back by itself when the app starts again
+    $("#status").textContent = state.quit ? "Interview Copilot has quit. To start it again, run run.bat (run.command on a Mac)."
+      : "Lost connection to Interview Copilot. If it stopped, start it with run.bat (run.command on a Mac). Retrying…";
+    setTimeout(connect, 1500);
+  };
 }
 connect();
 </script>

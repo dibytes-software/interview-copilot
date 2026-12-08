@@ -1,14 +1,19 @@
 """Switchable AI provider: Claude (Anthropic API) or ChatGPT (OpenAI API), with streaming."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
-from typing import AsyncIterator, Callable, Sequence
+from typing import AsyncIterator, Callable, Optional, Sequence
 
 from .config import Settings
 
 log = logging.getLogger("llm")
+
+# Screen answers: Claude can run Python in Anthropic's sandbox (numpy, scipy, sympy...) to work out or check numbers.
+CODE_TOOL = {"type": "code_execution_20260521", "name": "code_execution"}
+MAX_RESUMES = 5  # a long sandbox run pauses the turn; carry on at most this many times
 
 
 class LLMError(RuntimeError):
@@ -46,16 +51,20 @@ class LLM:
                 self._clients[cache_key] = AsyncOpenAI(api_key=key, max_retries=1, timeout=60)
         return self._clients[cache_key]
 
-    def _claude_extra(self) -> dict:
+    def _claude_extra(self, effort: str = "") -> dict:
         # Lower effort = less thinking before the first word appears, which matters live.
         # Sent via extra_body so it works across Anthropic SDK versions.
-        effort = (self.settings.get("claude_effort") or "").strip()
+        effort = (effort or self.settings.get("claude_effort") or "").strip()
         return {"extra_body": {"output_config": {"effort": effort}}} if effort else {}
 
     # -- streaming answer ---------------------------------------------
     async def stream(self, instructions: str, docs: str, user: str, history: Sequence[str] = (),
-                     max_tokens: int = 700) -> AsyncIterator[str]:
-        """history: text blocks that start the user message and won't change (cached); user follows."""
+                     max_tokens: int = 700, images: Sequence[bytes] = (), effort: str = "",
+                     code: bool = False, on_status: Optional[Callable[[str], None]] = None) -> AsyncIterator[str]:
+        """history: text blocks that start the user message and won't change (cached); user follows.
+        images: JPEGs (screen pictures), sent after the cached part so caching still works.
+        effort: instead of the effort setting. code: Claude may run Python (OpenAI: ignored).
+        on_status: called with the kind of each part of Claude's reply as it begins (OpenAI: never)."""
         client = self._client()
         model = self.model("answer")
         try:
@@ -71,19 +80,33 @@ class LLM:
                 content = [{"type": "text", "text": block} for block in history]
                 if content:
                     content[-1]["cache_control"] = {"type": "ephemeral"}
-                async with client.messages.stream(
-                    model=model, max_tokens=max_tokens * 3, system=system,
-                    messages=[{"role": "user", "content": [*content, {"type": "text", "text": user}] if content else user}],
-                    **self._claude_extra(),
-                ) as s:
-                    try:
-                        async for text in s.text_stream:
-                            yield text
-                    finally:  # also when the caller stops early (NO_ANSWER): the input was billed
-                        _log_usage("answer", model, lambda: s.current_message_snapshot.usage)
+                content += _claude_images(images)
+                messages = [{"role": "user", "content": [*content, {"type": "text", "text": user}] if content else user}]
+                extra = {"tools": [CODE_TOOL]} if code else {}
+                for _ in range(MAX_RESUMES + 1):
+                    async with client.messages.stream(
+                        model=model, max_tokens=max_tokens * 3, system=system, messages=messages,
+                        **extra, **self._claude_extra(effort),
+                    ) as s:
+                        try:
+                            async for ev in s:
+                                if ev.type == "content_block_start" and on_status:
+                                    on_status(ev.content_block.type)  # thinking, server_tool_use (Python), text...
+                                elif ev.type == "content_block_delta" and ev.delta.type == "text_delta":
+                                    yield ev.delta.text
+                        finally:  # also when the caller stops early (NO_ANSWER): the input was billed
+                            _log_usage("answer", model, lambda: s.current_message_snapshot.usage)
+                        msg = await s.get_final_message()
+                    if code:
+                        log.info("python runs: %d", sum(b.type == "server_tool_use" for b in msg.content))
+                    if msg.stop_reason != "pause_turn":
+                        break
+                    # The sandbox ran long and paused the turn: send it back to carry on in the same sandbox.
+                    messages = [*messages, {"role": "assistant", "content": msg.content}]
+                    extra = {**extra, "container": msg.container.id}
             else:
                 # OpenAI caches the longest repeated prefix on its own; a stable history keeps it long.
-                user = "".join(history) + user
+                user = _openai_content("".join(history) + user, images)
                 async for text in self._openai_stream(client, model, instructions + "\n\n" + docs, user, max_tokens):
                     yield text
         except LLMError:
@@ -91,7 +114,7 @@ class LLM:
         except Exception as e:
             raise LLMError(_friendly(e)) from e
 
-    async def _openai_stream(self, client, model: str, system: str, user: str, max_tokens: int):
+    async def _openai_stream(self, client, model: str, system: str, user: str | list, max_tokens: int):
         kwargs = dict(
             model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -116,27 +139,43 @@ class LLM:
                 if delta:
                     yield delta
 
-    # -- short completion (question detector) --------------------------
-    async def complete(self, system: str, user: str, max_tokens: int = 150) -> str:
+    # -- short completion (question detector, screen check) ------------
+    async def complete(self, system: str, user: str, max_tokens: int = 150, images: Sequence[bytes] = ()) -> str:
         client = self._client()
         model = self.model("fast")
         try:
             if self.provider() == "claude":
                 resp = await client.messages.create(
                     model=model, max_tokens=max_tokens * 4, system=system,
-                    messages=[{"role": "user", "content": user}],
+                    messages=[{"role": "user", "content": [*_claude_images(images), {"type": "text", "text": user}]
+                               if images else user}],
                     **self._claude_extra(),
                 )
                 _log_usage("check", model, lambda: resp.usage)
                 return "".join(getattr(b, "text", "") for b in resp.content)
             out = []
-            async for t in self._openai_stream(client, model, system, user, max_tokens):
+            async for t in self._openai_stream(client, model, system, _openai_content(user, images), max_tokens):
                 out.append(t)
             return "".join(out)
         except LLMError:
             raise
         except Exception as e:
             raise LLMError(_friendly(e)) from e
+
+
+def _b64(images: Sequence[bytes]) -> list[str]:
+    return [base64.b64encode(img).decode() for img in images]
+
+
+def _claude_images(images: Sequence[bytes]) -> list[dict]:
+    return [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": p}} for p in _b64(images)]
+
+
+def _openai_content(text: str, images: Sequence[bytes]) -> str | list:
+    if not images:
+        return text
+    return [{"type": "text", "text": text},
+            *({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{p}"}} for p in _b64(images))]
 
 
 def _log_usage(kind: str, model: str, usage: Callable[[], object]) -> None:

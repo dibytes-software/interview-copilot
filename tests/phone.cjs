@@ -31,7 +31,19 @@ const path = require("path");
     assert(frames.some(f => f.includes('"snapshot"')), "live updates connected");
     assert(!(await phone.textContent("#status")).includes("Lost connection"), "no connection error");
     if (shots) await phone.screenshot({ path: path.join(shots, "phone.png") });
-    console.log(`ok: QR dialog on the PC; phone at ${lan} refused without key, opened by the QR link, live`);
+
+    // A phone browser that only opens https:// links (the user tapped past the certificate warning).
+    const secure = await (await browser.newContext({ ...devices["iPhone 13"], ignoreHTTPSErrors: true })).newPage();
+    const tlsFrames = [];
+    secure.on("websocket", ws => ws.on("framereceived", f => tlsFrames.push(String(f.payload))));
+    const tlsLan = lan.replace("http:", "https:");
+    await secure.goto(url.replace("http:", "https:"));
+    assert.strictEqual(secure.url(), `${tlsLan}/`, "stays on https after the QR key");
+    await secure.waitForFunction(() => document.title === "Interview Copilot");
+    await secure.waitForTimeout(1500);
+    assert(tlsFrames.some(f => f.includes('"snapshot"')), "live updates connected over wss");
+    assert(!(await secure.textContent("#status")).includes("Lost connection"), "no connection error on https");
+    console.log(`ok: QR dialog on the PC; phone at ${lan} refused without key, opened by the QR link, live; also over https`);
   } finally {
     await browser.close();
   }

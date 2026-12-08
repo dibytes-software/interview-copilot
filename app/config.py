@@ -27,6 +27,7 @@ DEFAULTS: dict = {
     "claude_answer_model": "claude-sonnet-5-5",
     "claude_fast_model": "claude-haiku-5-5",  # used to decide "is this a question?"
     "claude_effort": "low",                   # low = fastest first words; blank to use the model default
+    "claude_screen_effort": "high",           # Screen answers think harder: high, xhigh or max (slowest, most careful)
     "openai_answer_model": "gpt-6.1-sol",
     "openai_fast_model": "gpt-6-luna",
     "openai_reasoning_effort": "low",         # blank to omit
@@ -36,6 +37,7 @@ DEFAULTS: dict = {
     "answer_style": "talking_points",         # talking_points | full | short
     "extra_instructions": "",
     "auto_answer": True,
+    "see_screen": False,                      # send a picture of each screen with every answer
     "mic_device": None,
     "speaker_device": None,
     "save_audio": False,
@@ -91,7 +93,7 @@ class Settings:
                     continue
                 if k in ("mic_device", "speaker_device"):
                     v = None if v in (None, "", "default") else int(v)
-                if k in ("auto_answer", "save_audio"):
+                if k in ("auto_answer", "save_audio", "see_screen"):
                     v = bool(v)
                 if k == "font_scale":
                     v = min(2.0, max(0.7, float(v)))

@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import WebSocket
 
-from . import prompts
+from . import prompts, screen
 from .config import SESSIONS_DIR, UPLOADS_DIR, Settings
 from .demo import DEMO_ANSWER, run_demo
 from .documents import DocumentStore
@@ -21,6 +21,10 @@ from .turns import WINDOW_CHARS, Aggregator, Turn
 log = logging.getLogger("core")
 
 Transcript = tuple[list[str], list[str]]  # (finished lines, lines still being spoken)
+SCREEN_MIN_GAP_S = 3.0  # at most one screen check this often, however busy the screen is
+SCREEN_MAX_TOKENS = 16000  # screen answers think harder and may run code: room for that (x3 in llm.stream)
+SCREEN_REMEMBER = 12  # questions already answered that the screen check compares with (going back is no new question)
+ANSWER_STATUS = {"thinking": "thinking", "server_tool_use": "python", "text": "writing"}  # answer model's block kinds
 
 
 class SessionError(RuntimeError):
@@ -36,6 +40,8 @@ class UiState:
     def __init__(self):
         self.reset()
         self.status = {"type": "status", "state": "idle", "message": "", "started_at": None, "demo": False}
+        self.screen_watch = False
+        self.screen_state: dict = {}
 
     def reset(self):
         self.turns: "OrderedDict[int, dict]" = OrderedDict()
@@ -56,12 +62,25 @@ class UiState:
             a = self.answers.get(ev["id"])
             if a:
                 a["text"] += ev["text"]
+        elif t == "answer_status":
+            a = self.answers.get(ev["id"])
+            if a:
+                a["status"] = ev["status"]
         elif t == "answer_done":
             a = self.answers.get(ev["id"])
             if a:
                 a.update(done=True, latency_ms=ev.get("latency_ms"), error=ev.get("error"))
+        elif t == "typed":
+            a = self.answers.get(ev["id"])
+            if a:
+                a["typed"] = ev["line"]
         elif t == "status":
             self.status = ev
+        elif t == "screen_watch":
+            self.screen_watch = ev["on"]
+            self.screen_state = {}
+        elif t == "screen_state":
+            self.screen_state = ev
         elif t == "clear":
             self.reset()
 
@@ -72,6 +91,8 @@ class UiState:
             "turns": list(self.turns.values()),
             "answers": list(self.answers.values()),
             "detections": self.detections,
+            "screen_watch": self.screen_watch,
+            "screen_state": self.screen_state,
         }
 
 
@@ -174,12 +195,16 @@ class Answerer:
         await self.answer(text, label, turn_id, transcript, t0, manual=False)
 
     async def answer(self, question: str, label: str, turn_id: Optional[int], transcript: Transcript,
-                     t0: float, manual: bool) -> None:
+                     t0: float, manual: bool, template: Optional[str] = None,
+                     screen_shots: Optional[list[bytes]] = None) -> None:
+        """screen_shots: a Screen answer about these pictures: thought through harder, with Python to compute.
+        Otherwise the setting adds pictures when it can. template: the user prompt, by default the manual or
+        automatic one."""
         core, hub, llm = self.core, self.core.hub, self.core.llm
         aid = f"a{next(self._ids)}"
         meta = {
             "id": aid, "question": label, "turn_id": turn_id, "created": time.time(),
-            "provider": llm.provider(), "model": llm.model("answer"), "manual": manual,
+            "provider": llm.provider(), "model": llm.model("answer"), "manual": manual, "screen": False,
         }
 
         if not llm.has_key():
@@ -192,19 +217,39 @@ class Answerer:
             return
 
         s = core.settings
+        images = list(screen_shots or [])
+        if not images and s.get("see_screen"):
+            try:
+                images = await asyncio.to_thread(screen.capture)
+            except screen.ScreenError as e:
+                hub.notice(str(e), "error")
+        meta["screen"] = bool(images)
         instructions = prompts.answer_system(s.get("answer_style"), s.get("extra_instructions") or "")
         docs, _ = core.docs.combined()
-        template = prompts.ANSWER_USER_MANUAL if manual else prompts.ANSWER_USER
+        template = template or (prompts.ANSWER_USER_MANUAL if manual else prompts.ANSWER_USER)
         closed, recent = transcript
         if not closed and not recent:
             recent = ["(nothing yet)"]
         user = template.format(transcript="".join(line + "\n" for line in recent), question=question)
+        if images:
+            user += prompts.SCREEN_NOTE.format(n=len(images))
         history = self._history_blocks([prompts.TRANSCRIPT_HEAD, *closed])
 
-        started = False
+        def status(kind: str) -> None:  # what the answer model is doing before and between its words
+            if kind in ANSWER_STATUS:
+                hub.emit({"type": "answer_status", "id": aid, "status": ANSWER_STATUS[kind]})
+
+        # A Screen answer shows up at once (the question was read, the answer is coming): thinking it through
+        # and running Python take a while before the first word.
+        started = bool(screen_shots)
+        if started:
+            hub.emit({"type": "answer_start", "answer": {**meta, "status": "thinking"}})
         buf = ""
         latency_ms = None
-        gen = llm.stream(instructions, prompts.docs_block(docs), user, history)
+        careful = dict(max_tokens=SCREEN_MAX_TOKENS, effort=s.get("claude_screen_effort") or "", code=True,
+                       on_status=status)
+        gen = llm.stream(instructions, prompts.docs_block(docs), user, history, images=images,
+                         **(careful if screen_shots else {}))
         try:
             async for chunk in gen:
                 if not started:
@@ -224,6 +269,8 @@ class Answerer:
                     hub.emit({"type": "answer_start", "answer": {**meta, "latency_ms": latency_ms}})
                     hub.emit({"type": "answer_delta", "id": aid, "text": head})
                 else:
+                    if latency_ms is None:
+                        latency_ms = int((time.perf_counter() - t0) * 1000)
                     hub.emit({"type": "answer_delta", "id": aid, "text": chunk})
             if not started:
                 head = buf.strip()
@@ -234,7 +281,8 @@ class Answerer:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
                 hub.emit({"type": "answer_start", "answer": {**meta, "latency_ms": latency_ms}})
                 hub.emit({"type": "answer_delta", "id": aid, "text": head})
-            hub.emit({"type": "answer_done", "id": aid, "latency_ms": latency_ms})
+            empty = {} if latency_ms is not None else {"error": "No answer came back. Press Answer now to try again."}
+            hub.emit({"type": "answer_done", "id": aid, "latency_ms": latency_ms, **empty})
         except LLMError as e:
             if not started:
                 hub.emit({"type": "answer_start", "answer": meta})
@@ -395,6 +443,11 @@ class Core:
         self.answerer = Answerer(self)
         self.session: Optional[Session] = None
         self._lock = asyncio.Lock()
+        self.watcher: Optional[screen.Watcher] = None
+        self._last_screen_look = 0.0
+        self._screen_checking = False
+        self._screen_answered: list[str] = []  # questions on screen that got an answer, most recent last
+        self._screen_shots: list[bytes] = []  # the pictures the last check saw, to tell what Me did since
 
     @property
     def demo_active(self) -> bool:
@@ -428,18 +481,127 @@ class Core:
                 self.hub.emit({"type": "saved", "path": path})
             return path
 
+    def _transcript(self) -> Transcript:
+        if self.session:
+            return self.session.aggregator.transcript_parts()
+        # recording stopped: every turn is finished
+        lines = [f"{'Interviewer' if t['speaker'] == 'interviewer' else 'Me'}: {t['final'] or t['interim']}"
+                 for t in self.hub.state.turns.values()]
+        while len(lines) > 1 and sum(len(line) + 1 for line in lines) > WINDOW_CHARS:
+            lines.pop(0)
+        return lines, []
+
+    async def watch_screen(self, on: bool) -> None:
+        """The Screen button: look now, then keep watching and answer again when the screen really changes."""
+        if on == (self.watcher is not None):
+            return
+        if not on:
+            self.watcher.stop()
+            self.watcher = None
+            self.hub.emit({"type": "screen_watch", "on": False})
+            return
+        if not self.llm.has_key():
+            raise SessionError("Add an Anthropic or OpenAI API key in Settings to use Screen.")
+        loop = asyncio.get_running_loop()
+        self.watcher = screen.Watcher(lambda: loop.call_soon_threadsafe(self._screen_changed),
+                                      lambda msg: loop.call_soon_threadsafe(self._screen_watch_failed, msg))
+        self.watcher.start()
+        self.hub.emit({"type": "screen_watch", "on": True})
+        self._screen_answered, self._screen_shots = [], []
+        self._last_screen_look = time.monotonic()
+        self.answerer.spawn(self._look(manual=True))
+
+    def _screen_changed(self) -> None:
+        # The watcher asks again on its next check while the change stands, so skipping is safe.
+        if (not self.watcher or self._screen_checking
+                or time.monotonic() - self._last_screen_look < SCREEN_MIN_GAP_S):
+            return
+        self._last_screen_look = time.monotonic()
+        self.answerer.spawn(self._look(manual=False))
+
+    def _screen_state(self, state: str, question: str = "", action: str = "") -> None:
+        """What Screen is doing, shown above the answers: reading, new, same, none, error; and what Me did on
+        screen since the last look (scrolled down, zoomed in, went to the next question...)."""
+        log.info("screen: %s %s %s", state, action and f"({action})", question)
+        self.hub.emit({"type": "screen_state", "state": state, "question": question, "action": action})
+
+    async def _look(self, manual: bool) -> None:
+        """Pictures of the screens go to the fast model first, with the last look's pictures to tell what Me
+        did since: a question not answered yet (or the button) gets a careful answer. Answers don't hold up
+        the next check, so a question shown meanwhile isn't missed."""
+        t0 = time.perf_counter()
+        self._screen_checking = True
+        try:
+            shots = await asyncio.to_thread(screen.capture)
+            before, self._screen_shots = self._screen_shots, shots
+            if self.watcher:  # compare later changes with exactly what this check sees
+                self.watcher.rebaseline(shots)
+            self._screen_state("reading")  # after the pictures, so this app's own window isn't part of them
+            answered = "".join(f"- {q}\n" for q in self._screen_answered) or "(none yet)\n"
+            pictures = (prompts.SCREEN_CHECK_BEFORE.format(m=len(before), n=len(shots)) if before
+                        else prompts.SCREEN_CHECK_NOW.format(n=len(shots)))
+            newest = next(reversed(self.hub.state.answers.values()), None)  # Me may be typing it on screen
+            lines = prompts.answer_lines(newest["text"]) if newest else []
+            typing = prompts.SCREEN_CHECK_TYPING.format(
+                lines="\n".join(f"{i}| {line}" for i, line in enumerate(lines, 1))) if lines else ""
+            raw = await self.llm.complete(
+                prompts.SCREEN_CHECK_SYSTEM,
+                prompts.SCREEN_CHECK_USER.format(answered=answered, typing=typing, pictures=pictures),
+                max_tokens=300, images=[*before, *shots])
+        except screen.ScreenError as e:
+            self._screen_state("error")
+            self.hub.notice(str(e), "error")
+            return
+        except LLMError as e:
+            self._screen_state("error")
+            if not manual:
+                self.hub.notice(f"Screen check failed: {e}", "error")
+                return
+            raw = ""  # the button still answers; the answer shows the error if the key is the problem
+        finally:
+            self._screen_checking = False
+        res = parse_json_object(raw)
+        question = str(res.get("question") or "").strip()
+        action = str(res.get("action") or "").strip().rstrip(".")[:80]
+        if not manual and not (res.get("new_question") and question):
+            self._typed(newest, len(lines), res.get("typed"))
+            self._screen_state("same" if question else "none", question, action)
+            return
+        self._screen_state("new", question, action)
+        if question:  # most recent last, once (Answer now can answer the same question again)
+            self._screen_answered = [*(q for q in self._screen_answered if q != question), question][-SCREEN_REMEMBER:]
+        await self.answerer.answer(
+            prompts.SCREEN_ON_IT.format(question=question) if question else prompts.SCREEN_QUESTION,
+            question or prompts.SCREEN_LABEL, None, self._transcript(), t0, manual=manual,
+            template=prompts.SCREEN_USER, screen_shots=shots)
+
+    def _typed(self, answer: Optional[dict], lines: int, typed) -> None:
+        """How far Me has typed the newest answer on screen (its line number, prompts.answer_lines): the phone
+        follows it, like it follows Me's voice. 0 (nothing typed, or the editor isn't showing) keeps the last place."""
+        try:
+            n = min(int(typed or 0), lines)
+        except (TypeError, ValueError):
+            return
+        if answer and n > 0 and n != answer.get("typed"):
+            self.hub.emit({"type": "typed", "id": answer["id"], "line": n})
+
+    def _screen_watch_failed(self, message: str) -> None:
+        if self.watcher:
+            self.watcher = None
+            self.hub.emit({"type": "screen_watch", "on": False})
+            self.hub.notice(message, "error")
+
     async def manual_answer(self, question: str = "") -> None:
-        """'Answer now' button (latest interviewer turn) or a typed question."""
+        """'Answer now' button (latest interviewer turn), or a typed question. While Screen is watching,
+        Answer now looks at the screen afresh and answers what's on it (even a question it already answered),
+        with the conversation as context."""
+        if not question.strip() and self.watcher:
+            self._last_screen_look = time.monotonic()
+            self.answerer.spawn(self._look(manual=True))
+            return
         turn_id = None
         session = self.session
-        if session:
-            transcript = session.aggregator.transcript_parts()
-        else:  # recording stopped: every turn is finished
-            lines = [f"{'Interviewer' if t['speaker'] == 'interviewer' else 'Me'}: {t['final'] or t['interim']}"
-                     for t in self.hub.state.turns.values()]
-            while len(lines) > 1 and sum(len(line) + 1 for line in lines) > WINDOW_CHARS:
-                lines.pop(0)
-            transcript = (lines, [])
+        transcript = self._transcript()
         if question.strip():
             label = question.strip()
         else:
@@ -456,4 +618,5 @@ class Core:
             if not question:
                 raise SessionError("No interviewer question yet.")
             label = question
-        self.answerer.spawn(self.answerer.answer(question, label, turn_id, transcript, time.perf_counter(), manual=True))
+        self.answerer.spawn(self.answerer.answer(question, label, turn_id, transcript, time.perf_counter(),
+                                                 manual=True))

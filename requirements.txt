@@ -11,6 +11,11 @@ python-docx>=1.1
 anthropic>=0.40
 openai>=1.50
 segno>=1.6
+# the self-signed certificate for phone browsers that only open https:// links
+cryptography>=42
+# Screen: a picture of each monitor (mss), shrunk to JPEG (Pillow) for the AI
+mss>=10.2
+pillow>=10.1
 # Audio capture: your mic + what the computer plays.
 # Windows x64: PyAudioWPatch (WASAPI loopback). macOS, Linux and Windows on ARM: SoundCard,
 # plus sounddevice on Windows on ARM for the mics SoundCard can't read.

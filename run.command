@@ -3,6 +3,13 @@
 # macOS: double-click this file. Linux: run ./run.command in a terminal.
 cd "$(dirname "$0")" || exit 1
 
+# --- "./run.command stop": quit the copy running in the background ---
+if [ "$1" = "stop" ]; then
+  [ -x .venv/bin/python ] && exec .venv/bin/python -m app.server --stop
+  echo " Interview Copilot isn't set up yet."
+  exit 0
+fi
+
 fail() {
   echo
   echo " Setup failed. Scroll up for the error."
@@ -31,11 +38,14 @@ if [ ! -x .venv/bin/python ]; then
   echo "Setting up for the first time. This takes a minute or two..."
   "$PY" -m venv .venv || fail
 fi
-if [ ! -f .venv/installed.flag ]; then
+# installed.flag is a copy of the requirements last installed, so an update installs what it adds
+if ! cmp -s requirements.txt .venv/installed.flag; then
+  echo "Installing what this version needs. This takes a minute or two, please keep this window open..."
   .venv/bin/python -m pip install --upgrade pip -q
   .venv/bin/python -m pip install -r requirements.txt -q || fail
-  echo ok > .venv/installed.flag
+  cp requirements.txt .venv/installed.flag
 fi
 
-# --- start the app (your browser opens automatically) ---
-exec .venv/bin/python -m app.server
+# --- start the app in the background (your browser opens automatically) ---
+# It keeps running after this window closes. Quit it in the app's Settings, or with: ./run.command stop
+exec .venv/bin/python -m app.server --background
