@@ -10,6 +10,8 @@ running in the background by itself (versions before 1.8.0 ran in a window: clos
   each line (a blank line is an extra ↵). The symbols are fainter than the code, the spaces faintest. The same code
   takes about 40% fewer rows, so more of it shows at once, short coding answers fit at a bigger size, and the line
   you're typing still lights up. The computer shows the code as usual, and **Copy code** copies it exactly.
+- A fresh install now keeps the Anthropic SDK below 2.0. Version 2 talks to a newer version of Claude's API that
+  this app hasn't been tested with yet.
 
 ## 1.10.1 (2026-12-08)
 
